@@ -12,7 +12,7 @@ This repository holds the **documentation and product specifications** for the w
 
 | Repository | Description |
 |---|---|
-| [hijaa-docs](https://github.com/M0hamedabohelal/hijaa-docs) | Documentation, product requirements, feature list, SRS, and legal drafts (this repo). |
+| [hijaa-docs](https://github.com/Mohamed-Shahen-AI/hijaa-docs) | Documentation, product requirements, feature list, SRS, and legal drafts (this repo). |
 | [hijaa-front](https://github.com/Roaa672005/Hijaa-front) | Web front end (React). Child practice UI, parent dashboard, doctor and admin interfaces. |
 | [hijaa-back](https://github.com/M0hamedabohelal/hijaa-back) | Back end API (Node.js + PostgreSQL). Accounts, progress, doctor links, chat, admin review. |
 | [hijaa-ai](https://github.com/Mohamed-Shahen-AI/hijaa-ai) | AI service (Python FastAPI). Generated practice and test questions with automated checks. |
