@@ -1,4 +1,4 @@
-# Hijaa — Project Documentation
+# Hijaa: Project Documentation
 
 Hijaa (هجاء) is a web platform that helps children aged 7 to 12 who struggle with Arabic reading. Children practise reading through short, level-based exercises; parents follow skill progress; reviewed doctors can follow linked children and chat with the parent. The MVP is web-only and free for a limited period.
 
@@ -24,7 +24,7 @@ This repository holds the **documentation and product specifications** for the w
 | [PRD.md](PRD.md) | Product Requirements Document: problem, goals and success measures, users, MVP scope (and out-of-scope), competitors, and constraints. |
 | [Feature List.md](Feature%20List.md) | Complete list of MVP features with priorities, plus features explicitly out of the MVP. |
 | [SRS.md](SRS.md) | Software Requirements Specification: numbered, testable functional requirements for accounts, assessment, AI generation and question bank, speech, progress, doctor features, and admin. |
-| [Legal Drafts.md](Legal%20Drafts.md) | First-draft Arabic legal texts (consent, privacy notice, terms of use). **Non-binding drafts pending legal review — not legal advice and not to be shown to users as final.** |
+| [Legal Drafts.md](Legal%20Drafts.md) | First-draft Arabic legal texts (consent, privacy notice, terms of use). **Non-binding drafts pending legal review: not legal advice and not to be shown to users as final.** |
 
 ## System overview
 
