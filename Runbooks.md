@@ -1,8 +1,8 @@
 # Hijaa, Operational Runbooks
 
-Version 0.1, Draft for operations review
-Aligned with System Architecture v0.10.0
-Date: December 17, 2026
+Version 0.2, Draft for operations review
+Aligned with System Architecture v0.11.0
+Date: December 19, 2026
 Status: Draft. Proposed until tested in staging.
 
 ## Control
@@ -41,15 +41,15 @@ Status: Draft. Proposed until tested in staging.
 
 Before: declare incident, record last known good time, confirm backup location and encryption access, do not restore over primary, RPO and RTO are TBD, record actual data loss window.
 
-1. Drain API and worker from load balancer or scale down to stop writes.
+1. Stop Nginx, API, and worker on the server to stop public traffic and writes.
 2. Pick latest encrypted automated backup from separate backup storage.
 3. Create new PostgreSQL in private data subnet with same engine version and encryption.
 4. Restore backup. PITR is deferred, so use basic restore.
 5. Check migrations, key table counts, audit insert-only role, expected extensions.
 6. Point database secret in secret manager to new instance.
-7. Restart API and worker.
+7. Start API and worker, then Nginx.
 8. Smoke test: parent sign-in, child practice read, sync write, admin audit write, generation fallback.
-9. Return traffic slowly; watch errors, latency, sync failures, audit write failures.
+9. Send traffic through Nginx; watch errors, latency, sync failures, audit write failures.
 10. Keep old instance isolated until review, then destroy per data policy.
 
 **Verify:** API and worker healthy; idempotent sync succeeds; audit writes succeed; no child data in logs or notes.
@@ -63,7 +63,7 @@ Before: declare incident, record last known good time, confirm backup location a
 4. Store replacement in secret manager, update version.
 5. Restart or reload AI service and worker to read new secret.
 6. Verify normal generation works and old key fails.
-7. Check provider usage and spend for abuse using admin-only operational logs for last 90 days.
+7. Check provider usage and spend for abuse using admin-only operational logs.
 8. If abuse confirmed, contact provider, lower spend cap, review affected environment.
 9. Record rotation time and provider incident reference. Never record key value.
 
