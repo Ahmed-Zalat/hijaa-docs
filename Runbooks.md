@@ -1,7 +1,7 @@
 # Hijaa, Operational Runbooks
 
 Version 0.2.2, Draft for operations review
-Aligned with System Architecture v0.11.2
+Aligned with System Architecture v0.12.0
 Date: December 19, 2026
 Status: Draft. Proposed until tested in staging.
 
