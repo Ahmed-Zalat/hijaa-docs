@@ -384,7 +384,7 @@ Baseline is 50 concurrent users. Design allows growth without re-architecture, b
 
 - API is stateless on the single server behind Nginx; capacity grows by vertical sizing.
 - PostgreSQL uses connection pooling and indexes on child, session, sync cursor, question bank filters, audit time. Read replicas deferred (25).
-- PostgreSQL tables and row locks provide job queue and rate-limit counters. Redis or Valkey provides short-lived cache (23).
+- PostgreSQL tables and row locks provide job queue and rate-limit counters. Redis or Valkey provides the short-lived application cache (23); PostgreSQL is not used as a cache.
 - Generation is async and prefetched, outside normal API latency budget.
 - Static assets and app shell use cache headers and immutable hashed names, served by Nginx. Large append-only tables can use time partitioning. Admin metrics can use grouped snapshots so reporting does not load practice path.
 

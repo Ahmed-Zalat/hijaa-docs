@@ -201,7 +201,7 @@ flowchart TB
 | Object storage | Encrypted Confirmed; private bucket Accepted (4); OCI Riyadh (15, 16) | Private encrypted OCI bucket for doctor credentials and review evidence. Durable, versioned Proposed, managed | Doctor admission blocked while unavailable |
 | Audit store | Permanent admin-only Confirmed; append-only, signed exports, fail-closed Accepted (8) | Append-only PostgreSQL table plus periodic immutable export. Insert-only, durable; partitioning Proposed | Privileged admin actions fail closed if audit write fails |
 
-Redis or Valkey provides short-lived cache (23). PostgreSQL tables and row locks cover the job queue and rate limits.
+Redis or Valkey is the application cache (23); PostgreSQL is not used as a cache. PostgreSQL tables and row locks cover the job queue and rate limits.
 
 ## 6. Backend module boundaries
 
@@ -421,7 +421,7 @@ Review on December 16, 2026: assumptions 1 to 14, follow-ups 15 to 22, simplific
 | 20 | Confirmed as MVP product requirements | Legal draft rules apply to architecture and implementation; wording unchanged, non-final until counsel. Chat deletes with account; backups at most 30 days; reported evidence retention TBD. |
 | 21 | Accepted | Provider spend and generation logs in PostgreSQL only, admin-only, no child IDs or personal data, operational fields only, no automatic deletion, no separate analytics or logging platform. |
 | 22 | Rejected fixed commitments | RPO and RTO TBD; separate automated encrypted PostgreSQL backups and documented tested restore required; no availability SLA or numerical growth commitment. |
-| 23 | Accepted | PostgreSQL tables and row locks cover job queue and rate limits. Redis or Valkey provides short-lived cache. Trade-off: one extra cache service on the single server. |
+| 23 | Accepted | Redis or Valkey is the short-lived cache. PostgreSQL is not used as a cache. PostgreSQL tables and row locks cover job queue and rate limits. Trade-off: one extra cache service on the single server. |
 | 24 | Accepted | Single server with Nginx for TLS termination and reverse proxy. Trade-off: restart interrupts access during deploy, no horizontal failover. |
 | 25 | Deferred | HA standby, read replicas, PITR deferred. Primary PostgreSQL with separate encrypted backups and restore. Trade-off: longer recovery, possible recent data loss, reporting shares primary. Revisit with evidence. |
 | 26 | Deferred | Full OpenTelemetry deferred. Structured logs and basic metrics. Trade-off: less tracing, slower diagnosis. |
