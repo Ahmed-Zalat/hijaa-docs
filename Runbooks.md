@@ -1,7 +1,7 @@
 # Hijaa, Operational Runbooks
 
-Version 0.2, Draft for operations review
-Aligned with System Architecture v0.11.0
+Version 0.2.1, Draft for operations review
+Aligned with System Architecture v0.11.1
 Date: December 19, 2026
 Status: Draft. Proposed until tested in staging.
 
@@ -90,7 +90,7 @@ Before: declare incident, record last known good time, confirm backup location a
 2. Suspend doctor in admin area. Removes doctor from public directory and blocks new links.
 3. Revoke every active link for the doctor.
 4. Confirm doctor endpoints deny access and session is revoked or expires on next request.
-5. Preserve audit records, credential documents, reported evidence. Never delete permanent records.
+5. Preserve audit records, credential documents, and reported evidence until account deletion. Never delete permanent records.
 6. Notify affected parents in-platform. No child data in notice or push text.
 7. Record decision and reason code in audit log.
 
@@ -102,14 +102,14 @@ Before: declare incident, record last known good time, confirm backup location a
 1. Verify parent identity and confirm request.
 2. Explain deletion needs online authenticated confirmation. Support must not bypass.
 3. Guide parent through in-app deletion with fresh Google re-auth or PIN elevation.
-4. Confirm server accepted request and cascade covers child profiles, consent, practice data, chat, notifications, local device data.
+4. Confirm server accepted request and cascade covers child profiles, consent, practice data, chat, reports, notifications, local device data.
 5. Confirm audit event exists with no child name.
 6. Parent keeps app online until server confirmation, then local wipe finishes.
 7. If offline, retry when connectivity returns. Deletion never starts offline.
 8. Backups expire within 30 days. If restored before expiry, reapply deletion after restore.
 9. Record only deletion request ID and completion time.
 
-**Verify:** Child profiles and child-scoped data deleted or anonymized; chat deleted with account; audit event exists; local wipe confirmed or scheduled; backup expiry within 30 days.
+**Verify:** Child profiles and child-scoped data deleted or anonymized; chat and reported evidence deleted with account; only non-content moderation metadata remains in audit; audit event exists; local wipe confirmed or scheduled; backup expiry within 30 days.
 **If it fails:** Escalate to Engineering and Security. Never delete rows manually or restore deleted data except for disaster recovery; reapply deletion after any restore.
 
 ## RB-06 Handle suspected account compromise or PIN attack

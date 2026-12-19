@@ -1,7 +1,7 @@
 # Hijaa, System Design
 
-Version 0.2.0, Draft for engineering review
-Aligned with System Architecture v0.11.0
+Version 0.2.1, Draft for engineering review
+Aligned with System Architecture v0.11.1
 Date: December 19, 2026
 Status: Draft. Implementation design for team review.
 
@@ -225,12 +225,13 @@ Schemas and contents are in the section 6 module table. Each schema has one owne
 | Grouped question statistics | Permanent | Retained as counts only | Retained |
 | Doctor credential documents and review records | Permanent, admin-only | Retained | Retained |
 | Admin audit log | Permanent, append-only | Retained | Retained |
-| Chat messages | While account and link exist | Deleted or anonymized with account (Legal rule confirmed; wording pending) | At most 30 days (Legal rule confirmed; wording pending). Reported evidence retention Open / TBD |
+| Chat messages | While account and link exist | Deleted or anonymized with account (Legal rule confirmed; wording pending) | At most 30 days (Legal rule confirmed; wording pending) |
+| Reports and reported evidence | While account exists | Deleted or anonymized with account; only non-content moderation metadata (report ID, decision, reason code, timestamps) remains in the permanent audit log | At most 30 days |
 | Provider spend and generation operational logs | Retained in PostgreSQL, admin-only, no child IDs or personal data, no automatic deletion, no separate platform (21) | Not child-scoped; unaffected | Encrypted database backups only, no separate log platform |
 
 Deletion (decision 12): online authenticated confirmation starts a server-confirmed transaction that cascades across owned schemas and writes a completion audit record with identifiers redacted or tombstoned. After server confirmation, client clears local practice storage and device-only praise audio. Online confirmation lets server revoke sessions and queue deletion reliably. FR-06 requires deleting child data with the account.
 
-Decision 20 makes backup expiry at most 30 days and chat deletion with account MVP requirements. Legal text stays non-binding, non-final, unchanged, and not shown to families or stores as final until counsel approves. Reported evidence retention stays Open / TBD. Permanent retention of doctor documents, audit log, and grouped bank questions is Confirmed by FR-06 and architecture section 5.
+Decision 20 makes backup expiry at most 30 days and chat and reported evidence deletion with account MVP requirements. Legal text stays non-binding, non-final, unchanged, and not shown to families or stores as final until counsel approves. Reported evidence has no separate retention: it is deleted or anonymized with the account, only non-content moderation metadata remains in the audit log, and backups expire within 30 days. Permanent retention of doctor documents, audit log, and grouped bank questions is Confirmed by FR-06 and architecture section 5.
 
 ### 10.4 Analytics and success measures
 
@@ -315,6 +316,7 @@ Every audit event stores actor (admin ID or system), action, timestamp, and requ
 | Admin edits, approves, rejects bank question | Question ID, previous state, new state |
 | Admin changes generation stop, spend cap, provider routing | Config key, old value, new value |
 | Admin reads report or moderation item | Report ID |
+| Admin decides report (hide, warn, suspend, dismiss) | Report ID, decision, reason code |
 | System stops generation at spend cap | Provider, threshold, spend value |
 | Account deletion completes | Deletion request ID, pseudonymous scope, no child name |
 

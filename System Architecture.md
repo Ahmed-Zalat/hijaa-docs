@@ -1,6 +1,6 @@
 # Hijaa, System Architecture
 
-Version 0.11.0, Draft for team review
+Version 0.11.1, Draft for team review
 Aligned with product documentation v3.11
 Date: December 19, 2026
 Status: Draft. Confirmed requirements, team decisions, and proposed items are separated. See section 19.
@@ -418,7 +418,7 @@ Review on December 16, 2026: assumptions 1 to 14, follow-ups 15 to 22, simplific
 | 17 | Rejected | No email provider; in-platform notices and web push only. |
 | 18 | Open | Speech engine and accuracy threshold set after human tests with known samples. |
 | 19 | Rejected for MVP | Phones not verified. Invitations match normalized doctor-supplied phone with parent account phone reference. Residual risk accepted with neutral responses, 10 per day, 14-day expiry, reporting, and monitoring. |
-| 20 | Confirmed as MVP product requirements | Legal draft rules apply to architecture and implementation; wording unchanged, non-final until counsel. Chat deletes with account; backups at most 30 days; reported evidence retention TBD. |
+| 20 | Confirmed as MVP product requirements | Legal draft rules apply to architecture and implementation; wording unchanged, non-final until counsel. Chat and reported evidence delete or anonymize with account; backups at most 30 days. Only non-content moderation metadata (report ID, decision, reason code, timestamps) remains in the permanent audit log. No separate evidence retention or legal hold in the MVP. |
 | 21 | Accepted | Provider spend and generation logs in PostgreSQL only, admin-only, no child IDs or personal data, operational fields only, no automatic deletion, no separate analytics or logging platform. |
 | 22 | Rejected fixed commitments | RPO and RTO TBD; separate automated encrypted PostgreSQL backups and documented tested restore required; no availability SLA or numerical growth commitment. |
 | 23 | Accepted | Redis or Valkey is the short-lived cache. PostgreSQL is not used as a cache. PostgreSQL tables and row locks cover job queue and rate limits. Trade-off: one extra cache service on the single server. |
@@ -436,7 +436,7 @@ Open and derived items:
 
 Review summary: 11 assumptions accepted (1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14), 2 accepted with modification (9, 13), 1 ignored (11). Follow-ups 15 to 22 and simplifications 23 to 27 are recorded above.
 
-Before Version 1.0: resolve open items, approve final legal wording with counsel including reported evidence retention, and review Proposed ADRs 005, 006, 007, 008. Stay at version 0.10.0 until open items are decided. Version 1.0 is the approved baseline.
+Before Version 1.0: resolve remaining open items, approve final legal wording with counsel, and review Proposed ADRs 005, 006, 007, 008. Version 1.0 is the approved baseline.
 
 ## 20. Risks and open decisions
 
@@ -445,13 +445,10 @@ Before Version 1.0: resolve open items, approve final legal wording with counsel
 | Legal drafts non-final | Notice and store text may change | Keep configurable; counsel before launch; Product and Legal |
 | Speech target before human tests | Mislabel children | Threshold in config; test known child samples; Product and QA |
 | Phones not verified | Wrong or spoofed number may expose invitation or reach wrong account | Decision 19 controls: exact match, neutral reply, 10 per day, 14-day expiry, rate limits, reporting, monitoring; Security and Product accept risk |
-| Reported retention vs deletion | Evidence may conflict with deletion | Short retention and anonymization policy with counsel; store only reported snapshots; Legal and Security |
-| AI availability, model changes, spend cap | Quality or availability shift, generation stops early | Pin models; monitor validation and fallback at 50% and 80%; seeded bank; provider exit review; Product and Engineering |
 | Push support varies, especially installed iOS | Parents miss notices | Always save in-platform copy; test supported browsers; Notifications |
 | Offline deletion | Child data stays on server | Require online confirmation; wipe local after; UX and Engineering |
 | Admin DB access and child-level views | Insider risk, broader exposure | Authorized admins only, secure credentials, restricted and audited, no user or developer DB access, no break-glass or JIT; explicit permission, read-only child views, audit every access, no chat, contact, edit, or export, no cohort hiding; Security and Product |
 | Arabic RTL and low-end devices | Usability gaps | RTL and accessibility checks, low-end device tests; QA and Design |
-| Child data in logs, prompts, or operational logs | Privacy or retention breach | Allowlist DTO, log and trace redaction, admin-only PostgreSQL operational logs with no child data, no automatic deletion, CI scans; Security and Engineering |
 | No availability SLA, single-server ingress, and deferred DB resilience | Partners expect commitment; restart interrupts access, slower recovery | State MVP status; keep continuity and fallback; stay within 50 users; monitor; use restore procedure; revisit decision 25 with evidence; Product and Engineering |
 
 ## 21. Future evolution
