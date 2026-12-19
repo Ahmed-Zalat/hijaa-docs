@@ -1,7 +1,7 @@
 # Hijaa, System Architecture
 
-Version 0.12.0, Draft for team review
-Aligned with product documentation v3.11
+Version 0.13.0, Draft for team review
+Aligned with product documentation v3.12
 Date: December 19, 2026
 Status: Draft. Confirmed requirements, team decisions, and proposed items are separated.
 
@@ -12,7 +12,7 @@ Status: Draft. Confirmed requirements, team decisions, and proposed items are se
 | Owner | Hijaa Engineering |
 | Audience | Engineering, Security, Product, QA, Operations, Legal review |
 | Scope | MVP web platform for children 7 to 12, parents, reviewed doctors, admins |
-| Sources | `PRD.md`, `Feature List.md`, `SRS.md`, `Legal Drafts.md` (v3.11) |
+| Sources | `PRD.md`, `Feature List.md`, `SRS.md` (v3.12); `Legal Drafts.md` (v3.11) |
 | Related design | `System Design.md` covers component internals |
 | Change process | Material changes need an ADR update and requirement check |
 | Legal status | Legal drafts are non-binding and non-final until counsel approves |
@@ -32,7 +32,7 @@ This document defines the high-level structure: components, boundaries, external
 | Rejected | Reviewed and excluded from MVP. |
 | Deferred | Excluded from MVP, may revisit later with new evidence. |
 
-The December 16, 2026 review is reflected in the ADRs and open items. Open items must be resolved before Version 1.0.
+The December 16, 2026 review and the December 19, 2026 simplification decisions are reflected in the ADRs, decisions, and open items. Open items must be resolved before Version 1.0.
 
 ## 1. Executive summary
 
@@ -43,7 +43,7 @@ Stack and decisions:
 1. **React web app, PWA.** Child, parent, doctor, and admin views; device state for sync. React Confirmed; PWA, service worker, IndexedDB, outbox, sync protocol Accepted; TypeScript Proposed.
 2. **Node.js modular monolith.** Owns identity, consent, learning, doctors, chat, notifications, admin, audit, config. Node.js Confirmed; schema and module ownership Accepted; module details, TypeScript, interfaces Proposed.
 3. **Stateless FastAPI AI and speech service.** Generates and validates questions and processes speech in memory. FastAPI Confirmed; stateless isolation and speech placement Accepted; adapters and validators Proposed.
-4. **Data and operations.** PostgreSQL main database; Redis or Valkey short-lived cache; private object storage for doctor documents; background worker; restricted network and egress, secret manager; append-only audit with signed exports and fail-closed writes. OCI in Riyadh; single server with Nginx for TLS and reverse proxy. Deferred: HA standby, read replicas, PITR, full OpenTelemetry, advanced release controls. No email provider.
+4. **Data and operations.** PostgreSQL main database for core data, job queue, rate limits, and short-lived cache table; private object storage for doctor documents; background worker; restricted network and egress, secret manager; append-only audit with signed exports and fail-closed writes. OCI in Riyadh; single server with Nginx for TLS termination and reverse proxy to the local Node API, worker, and FastAPI service. Deferred: Valkey cache, HA standby, PITR, full OpenTelemetry, advanced release controls. No email provider.
 
 Key properties:
 
@@ -60,7 +60,7 @@ Key properties:
 | ASR-02 | No child audio stored | FR-36, SRS 5 | Memory-only endpoint Proposed; body logging off; no storage path |
 | ASR-03 | Practice continues if generation fails or stops | FR-18, FR-25, FR-51, SRS 6 | Prefetch, 10-second wait, bank then fixed backup; kill switch before provider calls Proposed |
 | ASR-04 | Answers and progress save on device and sync when internet returns | FR-52 | Local store, durable outbox, idempotent sync, server-derived progress Proposed |
-| ASR-05 | Non-generation API p95 under 1 second at 50 concurrent users | SRS 6 | Stateless API on the single server, indexed PostgreSQL, PostgreSQL rate limits, Redis or Valkey cache, async generation Proposed |
+| ASR-05 | Non-generation API p95 under 1 second at 50 concurrent users | SRS 6 | Stateless API on the single server, indexed PostgreSQL, PostgreSQL rate limits and short-lived cache table, async generation Proposed |
 | ASR-06 | Audit log and doctor documents never deleted; admin-only | FR-06, FR-39, SRS 5 | Append-only audit, private bucket, short-lived signed URLs, least privilege, access audit Proposed |
 | ASR-07 | Doctor access read-only after admission and parent link | FR-39 to FR-47 | Relationship checks, immediate revocation, read-only endpoints Proposed |
 | ASR-08 | Generation spend and volume bounded and controllable | FR-51, SRS 6 | 60 per child per day; 15 USD per provider per month; alerts 50% and 80%; stop 100%; admin kill switch Confirmed. Metering Proposed |
@@ -77,6 +77,7 @@ Key properties:
 - Microphone only for speech exercises. Speech accuracy target is set after human tests with known samples.
 - Parent phones are unverified. Invitations match normalized doctor-supplied phone to parent account phone reference, with neutral responses and rate limits.
 - Relevant `Legal Drafts.md` rules are confirmed MVP product requirements, including chat deletion with account and backups at most 30 days. Legal wording stays unchanged and non-final until counsel approves.
+- Provider spend records and generation operational logs are admin-only PostgreSQL records with no child identifiers or personal data, never exported to another logging platform, and auto-deleted after 90 days. General structured application logs and metrics follow a separate retention rule with no child personal data.
 
 ### 2.3 Non-goals
 
@@ -153,14 +154,12 @@ flowchart TB
         API["Node.js Modular Monolith API<br/>REST /api/v1"]
         Worker["Background Worker<br/>jobs, reminders, summaries, projections"]
         AI["FastAPI AI and Speech Service<br/>stateless"]
-        Cache[("Redis or Valkey<br/>short-lived cache")]
         API --> AI
         Worker --> AI
-        API --> Cache
     end
 
     subgraph Data["Data Tier (private)"]
-        PG[("PostgreSQL<br/>system of record, job queue and limits")]
+        PG[("PostgreSQL<br/>system of record, job queue, limits, cache")]
         Obj[("Private Object Storage<br/>doctor documents")]
         Audit[("Permanent audit log<br/>append-only")]
     end
@@ -192,16 +191,15 @@ flowchart TB
 | Container | Status and tech | Responsibilities and state | Failure behavior |
 |---|---|---|---|
 | Web app | React Confirmed; PWA, service worker, IndexedDB Accepted; TypeScript Proposed | Role UI, RTL, offline practice, outbox, web push, microphone. Device-local state; hashed static assets served by Nginx | Cached shell; practice continues offline; sync retries |
-| Nginx | TLS Confirmed; single-server Nginx reverse proxy Accepted | TLS termination, reverse proxy to API, static asset serving. Single instance | Restart Nginx after API is healthy |
+| Nginx | TLS Confirmed; single-server Nginx reverse proxy Accepted | TLS termination, reverse proxy to local Node API, worker, and FastAPI service, static asset serving. Single instance | Restart Nginx after API is healthy |
 | Backend API | Node.js Confirmed; modular monolith Accepted; TypeScript and REST Proposed | Auth, consent, profiles, assessment, practice, sync, doctors, chat, admin, notices, audit, config. Stateless; state in PostgreSQL; single server | Process restart; clients retry with idempotency keys Proposed |
-| Background worker | Accepted; Node.js shared modules | Reminders, summaries, invitation expiry, notices, spend alerts, projection rebuilds, retention. PostgreSQL jobs, worker loop on the single server | Jobs retry; delays do not block practice |
+| Background worker | Accepted; Node.js shared modules | Reminders, summaries, invitation expiry, notices, spend alerts, projection rebuilds, materialized view refresh, retention. PostgreSQL jobs, worker loop on the single server | Jobs retry; delays do not block practice |
 | AI and speech service | FastAPI Confirmed; stateless service and speech Accepted; validators Proposed | Generation adapter, validation, provider fallback, speech measurement, memory-only audio. Stateless, no audio storage; bounded by provider quotas Proposed | API uses approved bank then fixed backup; speech returns `not_measured` |
-| Cache | Accepted; Redis or Valkey | Short-lived cache for hot reads and config flags; no durable state. Local instance on the single server | Cache miss falls back to PostgreSQL |
-| PostgreSQL | Confirmed; HA standby, read replicas, PITR deferred | Core data, question bank, doctor workflows, chat, audit, job queue, rate limits. Primary plus separate automated encrypted backups; vertical scaling and partitioning when needed | Restore via `Runbooks.md`; local practice continues during outage |
+| PostgreSQL | Confirmed; HA standby and PITR deferred | Core data, question bank, doctor workflows, chat, audit, job queue, rate limits, and short-lived cache table. Primary plus separate automated encrypted backups; vertical scaling and partitioning when needed | Restore via `Runbooks.md`; local practice continues during outage |
 | Object storage | Encrypted Confirmed; private bucket Accepted; OCI Riyadh | Private encrypted OCI bucket for doctor credentials and review evidence. Durable, versioned Proposed, managed | Doctor admission blocked while unavailable |
 | Audit store | Permanent admin-only Confirmed; append-only, signed exports, fail-closed Accepted | Append-only PostgreSQL table plus periodic immutable export. Insert-only, durable; partitioning Proposed | Privileged admin actions fail closed if audit write fails |
 
-Redis or Valkey is the application cache; PostgreSQL is not used as a cache. PostgreSQL tables and row locks cover the job queue and rate limits.
+PostgreSQL is the only data store in the MVP. PostgreSQL tables and row locks cover the job queue and rate limits, and a short-lived cache table with expiry in PostgreSQL covers hot reads and config flags. Valkey is deferred; no separate cache service runs in the MVP.
 
 ## 6. Backend module boundaries
 
@@ -214,7 +212,7 @@ One Node.js deployable has strict module ownership. Each module owns its schema 
 | Identity and Access | Sign-in, sessions, PIN, roles, authorization boundaries |
 | Consent and Family | Parent accounts, child profiles, consent, deletion |
 | Assessment and Learning | Questionnaire, initial assessment, curriculum, practice, progress |
-| Content and AI Gateway | Question bank, generation orchestration, validation, spend controls |
+| Content and AI Gateway | Question bank, generation orchestration, validation, spend controls, child-specific attempt logs |
 | Care and Messaging | Doctor directory, invitations, links, chat, ratings, safety |
 | Notifications and Admin | Reminders, summaries, admin operations, audit, config |
 
@@ -256,13 +254,13 @@ PostgreSQL is the main database, private object storage holds doctor documents, 
 | Care and messaging | Doctors, credential documents, links, chat, reports, ratings |
 | Audit and configuration | Append-only audit events, versioned configuration |
 
-Child-scoped data is deleted or anonymized with account. Chat deletes with account. Generated questions and grouped statistics remain without child IDs. Doctor documents and audit records are permanent and admin-only. Backups expire within 30 days. Provider operational logs are admin-only, hold no child IDs or personal data, and are retained without automatic deletion. No child audio stored.
+Child-scoped data is deleted or anonymized with account. Child-specific generated question attempt logs are anonymized by stripping child identifiers while anonymized attempt metrics are retained. Chat deletes with account. Generated questions and grouped statistics remain permanent without child IDs. Doctor documents and audit records are permanent and admin-only. Backups expire within 30 days. Provider spend records and generation operational logs are admin-only, hold no child IDs or personal data, are never exported to another logging platform, and are auto-deleted after 90 days. General structured application logs and metrics follow a separate retention rule from these operational logs. No child audio stored.
 
 ## 11. Security and privacy architecture
 
-Confirmed: Google-only sign-in, 30-day session, parent PIN with lockout after 5 wrong tries, encryption in transit and at rest, admin-only production database access, permanent doctor documents and audit log, private object storage, minimal generation requests, no child audio retention, read-only doctor access, plain notifications with no child data.
+Confirmed: Google-only sign-in, 30-day session, parent PIN with 15-minute temporary lockout after 5 consecutive wrong tries and progressive backoff, encryption in transit and at rest, admin-only production database access, permanent doctor documents and audit log, private object storage, minimal generation requests, no child audio retention, read-only doctor access, plain notifications with no child data.
 
-Accepted: OIDC PKCE, HttpOnly Secure SameSite session cookie, Argon2id PIN hash, parent elevation, step-up re-auth, durable lockout, private subnets, restricted egress, secret manager, admin allowlist, role and relationship checks, append-only audit with signed exports and fail-closed writes. Production DB access is simple: authorized admins only, strong credentials stored securely, restricted and audited, no regular user or developer direct access, no break-glass or JIT. Logging pipeline, field-level encryption, and browser header details remain Proposed. Details: `System Design.md` section 11.
+Accepted: OIDC PKCE, HttpOnly Secure SameSite session cookie, Argon2id PIN hash, parent elevation expiring after 15 minutes of inactivity, temporary 15-minute PIN lockout after 5 consecutive failed attempts with progressive backoff, PIN recovery through full parent account re-authentication, step-up re-auth, durable lockout, private subnets, restricted egress, secret manager, admin allowlist, role and relationship checks, append-only audit with signed exports and fail-closed writes. Production DB access is simple: authorized admins only, strong credentials stored securely, restricted and audited, no regular user or developer direct access, no break-glass or JIT. Logging pipeline, field-level encryption, and browser header details remain Proposed. Details: `System Design.md` section 11.
 
 ### 11.1 Trust boundaries
 
@@ -279,7 +277,6 @@ flowchart LR
         API["Node API"]
         Worker["Worker"]
         AI["FastAPI AI Service"]
-        Cache[("Redis or Valkey cache")]
     end
     subgraph Sensitive["Restricted Data Zone"]
         PG[("PostgreSQL")]
@@ -293,7 +290,6 @@ flowchart LR
     API --> PG
     API --> Obj
     API --> Audit
-    API --> Cache
     AI -->|"TLS, minimized payload"| Providers
 ```
 
@@ -307,7 +303,7 @@ Trust rules:
 
 ## 12. Reliability and resilience
 
-Practice continuity, fallback, spend stop, speech `not_measured`, offline sync, and automated encrypted PostgreSQL backups stored separately are Confirmed or required. RPO and RTO are TBD. HA standby, read replicas, PITR are deferred. Detailed failure and backup design: `System Design.md` section 12.
+Practice continuity, fallback, spend stop, speech `not_measured`, offline sync, and automated encrypted PostgreSQL backups stored separately are Confirmed or required. RPO and RTO are TBD. HA standby and PITR are deferred. Detailed failure and backup design: `System Design.md` section 12.
 
 If AI providers, AI service, or network fail, children continue with approved bank then fixed backup. Offline answers queue locally and sync later. PostgreSQL backups are encrypted and stored separately; restore procedure is in `Runbooks.md`. Audit writes fail closed. Account deletion needs online confirmation.
 
@@ -328,17 +324,17 @@ MVP follows only the performance and availability requirements explicitly define
 
 Baseline is 50 concurrent users. Capacity can grow later without re-architecture, but no growth multiple is promised or tested. Detailed capacity and load validation: `System Design.md` section 13.
 
-Read replicas are deferred. API stays stateless; generation stays outside the normal request path.
+API stays stateless; generation stays outside the normal request path. Grouped admin reports are served from PostgreSQL materialized views refreshed on schedule by the worker or on demand.
 
 ## 14. Observability and operations
 
 MVP uses structured logs and basic metrics. Full OpenTelemetry is deferred. Detailed telemetry and dashboards: `System Design.md` section 14. Runbooks: `Runbooks.md`.
 
-Provider spend and generation operational logs are stored in PostgreSQL only, admin-only, no child identifiers or personal data. Only operational fields; retained without automatic deletion. No separate analytics or logging platform. Audit events are separate from telemetry.
+General structured application logs and metrics have a separate retention rule from the Decision 21 provider operational logs below and contain no child personal data. Provider spend records and generation operational logs are stored in PostgreSQL only, admin-only, no child identifiers or personal data. Only operational fields; never exported to another analytics or logging platform. The 90-day scheduled deletion applies only to these admin-only operational records; they are auto-deleted by a scheduled PostgreSQL job after 90 days, while child-specific attempt logs and general application logs and metrics follow separate rules. Audit events are separate from telemetry.
 
 ## 15. Deployment and delivery architecture
 
-Hosting is OCI in Riyadh. Web push uses Firebase. No email provider. Single server with Nginx TLS and reverse proxy is the ingress baseline. Redis or Valkey provides short-lived cache. Restricted network and egress, secret manager: Accepted. Object storage for doctor documents: Accepted. Worker: Accepted. Append-only audit with signed exports and fail-closed writes: Accepted. Deferred: HA standby, read replicas, PITR, full OpenTelemetry, SBOM, image signing, automated rollback. Release uses lightweight CI and restart-based deploy with manual rollback. No strict RPO or RTO set.
+Hosting is OCI in Riyadh. Web push uses Firebase. No email provider. Single server with Nginx TLS termination and reverse proxy to the local Node API, worker, and FastAPI service is the ingress baseline. PostgreSQL short-lived cache table covers cache needs; Valkey is deferred. Restricted network and egress, secret manager: Accepted. Object storage for doctor documents: Accepted. Worker: Accepted. Append-only audit with signed exports and fail-closed writes: Accepted. Deferred: HA standby, PITR, Valkey cache, full OpenTelemetry, SBOM, image signing, automated rollback. Release uses lightweight CI and restart-based deploy with manual rollback. No strict RPO or RTO set.
 
 ### 15.1 Environment topology
 
@@ -352,28 +348,29 @@ No production child data in development or staging. Test fixtures use synthetic 
 
 ## 16. Configuration
 
-Configuration key names and admin configuration UI are Accepted4. Values are not hardcoded in client or backend. Detailed catalog: `System Design.md` section 16.
+Configuration key names and admin configuration UI are Accepted. Values are not hardcoded in client or backend. Detailed catalog: `System Design.md` section 16.
 
 Configuration covers pricing, family limits, auth, assessment, learning, practice, AI limits and routing, doctor invitations, chat and rating limits, active day, and analytics cohort threshold. Changes are validated, audited, applied through admin UI or versioned configuration.
 
 ## 17. Architecture decisions
 
-Accepted: ADR-001, 002, 003, 004, 009, 010, 011, modified 012. Proposed: ADR-005, 006, 007, 008. Requirement-derived rules stay requirements even if a proposed ADR is rejected.
+Accepted: ADR-001, 002, 003, 004, 009, 010, 011, 013, modified 012. Proposed: ADR-005, 006, 007, 008. Requirement-derived rules stay requirements even if a proposed ADR is rejected.
 
 | ADR | Decision | Status | Why and consequence |
 |---|---|---|---|
 | ADR-001 | Node.js modular monolith with strict schema and module ownership | Accepted | Fits team size and transactions; allows later extraction. Enforce boundaries. |
 | ADR-002 | Stateless FastAPI for AI and speech | Accepted | Fits Python AI, limits child data exposure, isolates speech and AI concerns, allows kill switch. Adds internal hop. |
-| ADR-003 | PostgreSQL for core data, job queue, rate limits; Redis or Valkey for short-lived cache | Accepted | Durable consistency without using the cache as a system of record. Adds one cache service on the single server. |
+| ADR-003 | PostgreSQL for core data, job queue, rate limits, and short-lived cache table | Accepted | Single data store for the MVP with durable consistency. Valkey is deferred until measurements show PostgreSQL cache contention. |
 | ADR-004 | Local-first PWA: service worker, IndexedDB, append-only outbox, batch sync | Accepted | Offline practice and idempotent sync. Adds client sync complexity and schema versioning. |
 | ADR-005 | Speech audio memory-only | Proposed | Strong privacy; meets FR-36. No replay for QA; use synthetic samples. |
 | ADR-006 | Dual-provider generation with validation and bank/backup ladder | Proposed | Meets fallback, wait bound, continuity. More provider and validator upkeep. |
-| ADR-007 | Permanent questions with rejected fingerprints; child try logs follow deletion | Proposed | Reconciles permanent bank with deletion and grouped admin view. |
+| ADR-007 | Permanent question bank; child-specific attempt logs anonymized on account deletion | Proposed | Reconciles permanent bank with deletion and grouped admin view. Rejected questions are never shown. |
 | ADR-008 | Doctor access via active link, read-only, immediate revoke | Proposed | Enforces consent and least privilege. Check link and admission on every query. |
 | ADR-009 | Pricing, limits, routing, kill switches in versioned config and admin UI | Accepted | Free-period display and launch changes without code. Needs validation, audit, cache invalidation. |
 | ADR-010 | OCI Riyadh, private subnets, restricted egress, secret manager | Accepted | Confirmed security baseline. Legal wording still needs counsel. |
 | ADR-011 | Append-only audit with signed immutable exports and fail-closed writes | Accepted | Permanent, admin-only, tamper-evident. Storage grows; plan partitions and export lifecycle. |
 | ADR-012 | Authorized admins and specialists see selected or all child-level data and group analytics regardless of size; cohort threshold only for anonymized or aggregated analytics where individuals cannot otherwise be identified | Accepted with modification | Protects anonymized analysis without blocking authorized support. Child views read-only, audited, no chat, contact, edit, or export. |
+| ADR-013 | PostgreSQL materialized views for grouped admin metrics, refreshed on schedule by the worker or on demand | Accepted | Keeps admin reporting off the practice path as volume grows. Adds refresh scheduling and freshness visible in reports. |
 
 ## 18. Requirement traceability
 
@@ -381,19 +378,31 @@ Links Confirmed requirements and accepted decisions to components. Sections refe
 
 | Group | Main components | Sections | Verify |
 |---|---|---|---|
-| FR-01 to FR-06 Accounts | Identity and Access, Consent and Family, Audit | 6, 10.3, 11.2, 11.3 | Google flow, 30-day expiry, PIN lockout, 5-child limit, consent gate, deletion cascade, retained records |
+| FR-01 to FR-06 Accounts | Identity and Access, Consent and Family, Audit | 6, 10.3, 11.2, 11.3 | Google flow, 30-day expiry, PIN elevation and lockout, PIN recovery, 5-child limit, consent gate, deletion cascade, attempt log anonymization, retained records |
 | FR-07 to FR-11 Assessment | Assessment, Practice and Sync | 6, 9.2, 10 | Questionnaire gate, plain total, optional B3 to B8, fixed tasks, per-item resume |
-| FR-12 to FR-25 Generation and bank | Question Bank and AI Gateway, FastAPI AI, Admin | 7, 10, 11.5, 16 | Minimized DTO, model order, validation, retries, prefetch, 10-second budget, bank states, rejected fingerprints, rate flags, admin filters, no session repeat |
+| FR-12 to FR-25 Generation and bank | Question Bank and AI Gateway, FastAPI AI, Admin | 7, 10, 11.5, 16 | Minimized DTO, model order, validation, retries, prefetch, 10-second budget, bank states, rejected questions never shown, separated attempt and operational logs, 90-day operational log deletion, rate flags, admin filters, no session repeat |
 | FR-26 to FR-34 Curriculum and practice | Curriculum and Learning, Practice and Sync, Notifications | 6, 9, 10, 16 | Levels 0 to 6, no daily cap, hint ladder, stars never decrease, reading tools, active minutes, 30-minute notice, 14-day summary, reminder, device-only praise |
 | FR-35 to FR-38 Speech | Speech Gateway, FastAPI speech | 8, 11.5 | No audio stored, not-measured outcome, human calibration before target |
 | FR-39 to FR-47 Doctor, chat, ratings | Directory, Linking, Messaging and Safety, Ratings | 6, 10, 11.2, 11.3, 11.7 | Admission review, directory search and city filter, link consent and revoke, read-only fields, invitation limits and expiry, neutral response, chat limits, anonymous ratings, report, block |
-| FR-48 to FR-51, FR-56 Admin and metrics | Admin and Audit, Configuration, Analytics | 6, 7.6, 10.4, 11.6, 16 | Doctor decisions, report moderation, authorized child-level views with audit and no chat or contact, kill switch, audit entries, grouped measures, 04:00 Cairo active day, no child names in grouped measures, cohort threshold only for anonymized or aggregated analytics |
+| FR-48 to FR-51, FR-56 Admin and metrics | Admin and Audit, Configuration, Analytics | 6, 7.6, 10.4, 11.6, 16 | Doctor decisions, report moderation, authorized child-level views with audit and no chat or contact, kill switch, audit entries, grouped measures from materialized views, 04:00 Cairo active day, no child names in grouped measures, cohort threshold only for anonymized or aggregated analytics |
 | FR-52 Sync | Local store, Practice and Sync | 9 | Offline answers, outbox retry, idempotent batch sync, conflict rules |
 | FR-53 to FR-54 Notifications | Notifications, worker, Firebase push | 5, 6, 11.7 | Consent, in-platform copy, plain notice without child data |
 | FR-55 Pricing and no payment | Configuration, Web app | 2.1, 16 | Struck-through prices, FREE and مجاني لفترة محدودة, config change, no card or renewal |
 | SRS 6 non-functional | All containers, observability, deployment | 7, 12, 13, 14, 15 | API p95, generation timeout and wait, daily limit, spend alerts and stop, encryption, admin-only access, backup fallback |
 
-## 19. Risks and open decisions
+## 19. Decisions, risks, and open items
+
+### 19.1 Accepted decisions
+
+| Decision | Status | Rule |
+|---|---|---|
+| Decision 21: Operational logs | Accepted | Provider spend records and generation operational logs are PostgreSQL-only, admin-only, with no child identifiers or personal data, operational fields only, never exported to another logging platform, and auto-deleted after 90 days. General structured application logs and metrics follow a separate retention rule. |
+| Decision 23: Data store and cache | Accepted | PostgreSQL is the only data store in the MVP: tables and row locks cover the job queue and rate limits, and a short-lived cache table with expiry in PostgreSQL covers hot reads and config flags. Valkey is deferred. |
+| Child-specific attempt logs (FR-06, FR-20, FR-21) | Accepted, pending final legal sign-off | Child answers and results per generated question are stored in a child-specific attempt log, separate from the 90-day operational log. On account deletion, child identifiers are stripped or nullified while anonymized attempt metrics, permanent bank questions, and grouped counts are retained. |
+| PIN elevation, lockout, and recovery (FR-03) | Accepted | Elevation lasts 15 minutes of inactivity before re-prompting for the PIN. PIN entry locks for 15 minutes after 5 consecutive failed attempts, with progressive backoff on repeated lockouts. PIN reset requires full parent account re-authentication through fresh Google sign-in. |
+| Admin metric snapshots | Accepted | PostgreSQL materialized views, refreshed on schedule by the worker or on demand, serve grouped admin reports without query degradation at higher volumes. |
+
+### 19.2 Risks
 
 | Risk or open decision | Impact | Mitigation and owner |
 |---|---|---|
@@ -404,19 +413,27 @@ Links Confirmed requirements and accepted decisions to components. Sections refe
 | Offline deletion | Child data stays on server | Require online confirmation; wipe local after; UX and Engineering |
 | Admin DB access and child-level views | Insider risk, broader exposure | Authorized admins only, secure credentials, restricted and audited, no user or developer DB access, no break-glass or JIT; explicit permission, read-only child views, audit every access, no chat, contact, edit, or export, no cohort hiding; Security and Product |
 | Arabic RTL and low-end devices | Usability gaps | RTL and accessibility checks, low-end device tests; QA and Design |
+| Child data in logs, prompts, or operational logs | Privacy or retention breach | Allowlist DTO, log and trace redaction, admin-only PostgreSQL operational logs with no child data, auto-deleted after 90 days, CI scans; Security and Engineering |
 | No availability SLA, single-server ingress, and deferred DB resilience | Partners expect commitment; restart interrupts access, slower recovery | State MVP status; keep continuity and fallback; stay within 50 users; monitor; use restore procedure; revisit deferred resilience with evidence; Product and Engineering |
 
-Open items:
+### 19.3 Open items before Version 1.0
 
-- Derived, needs confirmation: delete or anonymize child attempt logs while keeping permanent bank questions and grouped counts (FR-06 vs FR-20/21). Product and Legal confirm split.
-- Open: question fingerprint mechanism (blocked repeats Confirmed); speech engine, audio caps, accuracy threshold after human tests; PIN elevation and lockout durations and recovery flow; API contract and OpenAPI.
-- Proposed: precomputed admin metric snapshots (grouped on demand or materialized views; slower reports at larger volume).
-- Deferred, revisit with evidence: HA standby, read replicas, PITR; full OpenTelemetry; advanced supply-chain release controls.
+- Speech engine, audio caps, and accuracy thresholds, pending human testing with known samples. Product and QA.
+- API contract and OpenAPI specification. Engineering.
+- Final legal wording approval with counsel, plus review of Proposed ADRs 005, 006, 007, 008. Product, Legal, and Engineering.
 
-Before Version 1.0: resolve remaining open items, approve final legal wording with counsel, and review Proposed ADRs 005, 006, 007, 008. Version 1.0 is the approved baseline.
+Version 1.0 is the approved baseline after these items close.
+
+### 19.4 Deferred (not open)
+
+- HA standby and PITR.
+- Valkey short-lived cache.
+- Full OpenTelemetry.
+- SBOM, image signing, and automated rollback.
 
 ## 20. Future evolution
 
+- **Cache:** add Valkey when measurements show PostgreSQL short-lived cache contention. No separate cache service is in the MVP.
 - **Flutter app:** reuse versioned REST API, offline event contract, Google identity. Device-only praise and sync model apply.
 - **Payments:** add billing module and provider behind disabled flag. Pricing config is already separate.
 - **Doctor plans, exports, multi-clinic:** need write-scoped permissions, consent, audit, data minimization, tenant IDs, stronger isolation. Not in MVP.
@@ -435,12 +452,14 @@ Before Version 1.0: resolve remaining open items, approve final legal wording wi
 | Fixed backup | Pre-authored question used when no approved bank question exists |
 | Link | Parent-approved, read-only, revocable link between admitted doctor and one child |
 | `not_measured` | Speech result when measurement is unreliable; never wrong |
-| Parent elevation | Short-lived server flag after correct PIN; needed for parent areas |
-| Question fingerprint | Mechanism to block rejected repeats. Normalized hash ignored; mechanism open |
-| Rejected question | Failed validation or admin review; never shown again |
+| Child-specific attempt log | Per-child answer and result record for a generated question; separate from the 90-day operational log; child identifiers stripped on account deletion while anonymized attempt metrics remain |
+| Materialized view | PostgreSQL view refreshed on schedule by the worker or on demand to serve grouped admin reports without child names |
+| Parent elevation | Short-lived server flag after correct PIN; expires after 15 minutes of inactivity; needed for parent areas |
+| Rejected question | Failed validation or admin review; never shown again or used for backup |
 | Sync outbox | Durable device queue of practice events awaiting server acknowledgement |
 | Wait budget | Max 10 seconds child waits for generated question before bank or fixed backup |
-| Operational log | Admin-only PostgreSQL record of provider spend and generation events; operational fields only, no child IDs or personal data, retained without automatic deletion, not exported elsewhere |
+| Operational log | Admin-only PostgreSQL record of provider spend and generation events; operational fields only, no child IDs or personal data, never exported elsewhere, auto-deleted after 90 days |
 | RPO | Recovery point objective: max acceptable data loss window. TBD |
 | RTO | Recovery time objective: max acceptable restore time. TBD |
 | PITR | Point-in-time recovery. Deferred |
+| Valkey | Deferred short-lived cache service; PostgreSQL handles caching in the MVP |

@@ -1,7 +1,7 @@
 # Hijaa, Operational Runbooks
 
-Version 0.2.2, Draft for operations review
-Aligned with System Architecture v0.12.0
+Version 0.3.0, Draft for operations review
+Aligned with System Architecture v0.13.0
 Date: December 19, 2026
 Status: Draft. Proposed until tested in staging.
 
@@ -35,13 +35,13 @@ Status: Draft. Proposed until tested in staging.
 | RB-05 | Handle account deletion request | Parent request or support escalation | Operations with Engineering |
 | RB-06 | Handle suspected account compromise or PIN attack | Unusual sign-in, PIN lockouts, parent report, admin alert | Security with Operations |
 | RB-07 | Verify no child audio in logs, storage, backups | Release check, privacy incident, logging change | Security with Engineering |
-| RB-08 | Rebuild grouped progress and success measures | Metric mismatch, projection bug, migration, admin request | Engineering |
+| RB-08 | Rebuild grouped progress, materialized views, and success measures | Metric mismatch, projection bug, stale materialized view, migration, admin request | Engineering |
 
 ## RB-01 Restore PostgreSQL from backup
 
 Before: declare incident, record last known good time, confirm backup location and encryption access, do not restore over primary, RPO and RTO are TBD, record actual data loss window.
 
-1. Stop Nginx, API, and worker on the server to stop public traffic and writes.
+1. Stop Nginx, then stop the local API and worker processes directly on the host to stop public traffic and writes.
 2. Pick latest encrypted automated backup from separate backup storage.
 3. Create new PostgreSQL in private data subnet with same engine version and encryption.
 4. Restore backup. PITR is deferred, so use basic restore.
@@ -73,7 +73,7 @@ Before: declare incident, record last known good time, confirm backup location a
 ## RB-03 Stop AI generation or handle spend alert
 
 1. At 100%, confirm generation stopped and children get approved bank or fixed backup questions.
-2. At 50% or 80%, review spend trend, quota use, validation pass rate, fallback rate, provider status.
+2. At 50% or 80%, review spend trend, quota use, validation pass rate, fallback rate, provider status, and admin-only operational logs (auto-deleted after 90 days).
 3. To stop generation, turn on admin kill switch in config.
 4. Verify practice continues with bank then fixed backup, with no technical error for child.
 5. Check AI service, provider status, circuit breaker, queue depth, recent config changes.
@@ -102,14 +102,14 @@ Before: declare incident, record last known good time, confirm backup location a
 1. Verify parent identity and confirm request.
 2. Explain deletion needs online authenticated confirmation. Support must not bypass.
 3. Guide parent through in-app deletion with fresh Google re-auth or PIN elevation.
-4. Confirm server accepted request and cascade covers child profiles, consent, practice data, chat, reports, notifications, local device data.
+4. Confirm server accepted request and cascade covers child profiles, consent, practice data, child-specific attempt log anonymization, chat, reports, notifications, local device data.
 5. Confirm audit event exists with no child name.
 6. Parent keeps app online until server confirmation, then local wipe finishes.
 7. If offline, retry when connectivity returns. Deletion never starts offline.
 8. Backups expire within 30 days. If restored before expiry, reapply deletion after restore.
 9. Record only deletion request ID and completion time.
 
-**Verify:** Child profiles and child-scoped data deleted or anonymized; chat and reported evidence deleted with account; only non-content moderation metadata remains in audit; audit event exists; local wipe confirmed or scheduled; backup expiry within 30 days.
+**Verify:** Child profiles and child-scoped data deleted; child-specific attempt logs anonymized by stripping child identifiers while anonymized attempt metrics remain; chat and reported evidence deleted with account; only non-content moderation metadata remains in audit; audit event exists; local wipe confirmed or scheduled; backup expiry within 30 days.
 **If it fails:** Escalate to Engineering and Security. Never delete rows manually or restore deleted data except for disaster recovery; reapply deletion after any restore.
 
 ## RB-06 Handle suspected account compromise or PIN attack
@@ -117,14 +117,14 @@ Before: declare incident, record last known good time, confirm backup location a
 1. Confirm signal and account. No parent contact details in incident record.
 2. Revoke all active sessions for account.
 3. Require fresh Google sign-in.
-4. Keep PIN lockout counters durable. Do not reset PIN without identity verification.
+4. Keep PIN lockout counters durable. Temporary lockout lasts 15 minutes after 5 consecutive failed attempts, with progressive backoff on repeated lockouts.
 5. Review audit events: admin child access, doctor links, chat, reports, config changes.
-6. If PIN may be compromised, use current product recovery flow. If unavailable, escalate to Product and Security; do not invent a bypass.
+6. If PIN may be compromised, have the parent reset the PIN only through full account re-authentication with fresh Google sign-in. Do not invent a bypass.
 7. Notify parent in-platform. There is no email provider in MVP.
 8. If admin account involved, remove from allowlist, rotate affected secrets, review audit records.
 9. Record incident without personal data.
 
-**Verify:** Old sessions fail; new sign-in works; no unauthorized admin or doctor actions after revoke; parent can reach support in-platform.
+**Verify:** Old sessions fail; new sign-in works; 15-minute lockout and progressive backoff state are recorded; any PIN reset required full account re-authentication; no unauthorized admin or doctor actions after revoke; parent can reach support in-platform.
 **If it fails:** Escalate to Security and Engineering. Keep account locked until identity verified.
 
 ## RB-07 Verify no child audio in logs, storage, backups
@@ -135,7 +135,8 @@ Before: declare incident, record last known good time, confirm backup location a
 4. Confirm AI and speech service has no storage credentials and processes audio in memory only.
 5. Check backups for audio artifacts.
 6. If found, isolate affected store, delete audio, rotate exposed credentials, open privacy incident.
-7. Record evidence without copying audio.
+7. Confirm provider operational logs hold no child data and are the only records auto-deleted after 90 days; general structured application logs and metrics follow a separate retention rule.
+8. Record evidence without copying audio.
 
 **Verify:** No child audio in storage, logs, traces, backups; speech routes do not log bodies; speech service has no persistent storage path.
 **If it fails:** Escalate to Security and Product immediately. Preserve only minimum evidence.
@@ -144,13 +145,13 @@ Before: declare incident, record last known good time, confirm backup location a
 
 1. Confirm scope and reason.
 2. Confirm recent database backup exists.
-3. Run idempotent rebuild job for derived progress and grouped success measures.
+3. Run idempotent rebuild job for derived progress and grouped success measures, and rebuild or refresh PostgreSQL materialized views on schedule through the worker or on demand.
 4. Do not modify immutable practice events or audit records.
-5. Verify star monotonicity, active minutes, grouped counts, no child names in grouped views.
-6. Record job ID, start time, end time, result.
+5. Verify star monotonicity, active minutes, grouped counts, materialized view counts match source events, and no child names in grouped views.
+6. Record job ID, start time, end time, result, and materialized view refresh time.
 7. If counts still mismatch, stop and escalate.
 
-**Verify:** Progress and grouped measures match source events; stars never decrease; active minutes use 04:00 to 04:00 Cairo day; grouped views have no child names.
+**Verify:** Progress, grouped measures, and materialized views match source events; stars never decrease; active minutes use 04:00 to 04:00 Cairo day; grouped views have no child names.
 **If it fails:** Stop job. Escalate to Engineering. Never edit derived rows by hand without documented correction.
 
 ## After any runbook

@@ -1,7 +1,7 @@
 # Hijaa, System Design
 
-Version 0.2.2, Draft for engineering review
-Aligned with System Architecture v0.12.0
+Version 0.3.0, Draft for engineering review
+Aligned with System Architecture v0.13.0
 Date: December 19, 2026
 Status: Draft. Implementation design for team review.
 
@@ -30,31 +30,31 @@ Node.js modular monolith with module schema ownership is Accepted. Node.js and P
 
 | Module | Responsibilities (requirements) | Schema and contents |
 |---|---|---|
-| Identity and Access | Google OIDC, 30-day server session, admin allowlist, PIN verify and lockout, role and relationship checks (FR-01 to FR-03) | `identity`: accounts, sessions, roles, admin allowlist, PIN hash, lockout state |
+| Identity and Access | Google OIDC, 30-day server session, admin allowlist, PIN verify, elevation, lockout, recovery, role and relationship checks (FR-01 to FR-03) | `identity`: accounts, sessions, roles, admin allowlist, PIN hash, elevation state, lockout state |
 | Consent and Family | Up to 5 child profiles, consent per child, consent-gated creation, account deletion, parent phone for invitations (FR-04 to FR-06, FR-44) | `family`: parent profile, normalized phone reference (unverified), child profiles, consent, deletion requests |
 | Assessment | 6-question parent questionnaire, plain total, optional background B3 to B8, fixed initial assessment, per-item resume (FR-07 to FR-11) | `assessment`: questionnaire responses, background answers, fixed items, per-item progress |
 | Curriculum and Learning | Levels 0 to 6, stories, fixed content, hint ladder, star rules, reading tools and per-child settings, active minutes (FR-26 to FR-30, FR-32, FR-34) | `learning`: levels, skills, stories, fixed exercises, backup items, reading settings, mascot state |
 | Practice and Sync | Sessions, answer events, idempotent sync, server-derived progress, 30-minute play notice, 14-day summaries (FR-11, FR-30, FR-31, FR-33, FR-52) | `practice`: sessions, answer events, sync cursors, progress snapshots, active-minute aggregates, summaries |
-| Question Bank and AI Gateway | Quota checks, prefetch, wait budget, provider routing, validation, retries, fingerprinting, bank states, admin review, attempt logs (FR-12 to FR-25, FR-51) | `content`: questions, options, answer keys, validations, fingerprints, review state, grouped stats, admin-only provider spend and generation logs with no child IDs or personal data, no automatic deletion |
+| Question Bank and AI Gateway | Quota checks, prefetch, wait budget, provider routing, validation, retries, bank states, admin review, child-specific attempt logs (FR-12 to FR-25, FR-51) | `content`: questions, options, answer keys, validations, review state, grouped stats, child-specific attempt logs, admin-only provider spend and generation operational logs with no child IDs or personal data, auto-deleted after 90 days |
 | Speech Gateway | Ephemeral audio intake and forwarding, outcome normalization, `not_measured` (FR-35 to FR-38) | `learning` speech results only; no audio |
 | Doctor Directory | Registration, credential upload, admin review, admission state, search by name, specialty, city (FR-39, FR-40, FR-48) | `care`: doctor profiles, credential metadata, reviews, admission state, links, invitations, ratings |
 | Linking and Invitations | Parent accept and revoke, active link checks, phone-matched invitations with unverified phones, 10 per day, 14-day expiry, neutral response (FR-41, FR-43, FR-44) | `care` shared |
 | Messaging and Safety | Text-only chat, 2000-character limit, active-link check, report, block, admin moderation queue (FR-45, FR-47, FR-49) | `messaging`: conversations, messages, reports, blocks, moderation decisions |
 | Ratings | 1 to 5 stars, optional comment up to 500 characters, anonymous doctor view (FR-46) | `care` shared |
 | Notifications | Consent and preferences, in-platform copy, web push, daily reminder, 30-minute notice, summaries; no email provider (FR-31, FR-33, FR-34, FR-53, FR-54) | `notification`: preferences, consent, records, delivery attempts, reminder schedules |
-| Admin and Audit | Admin operations, grouped success measures, audit writes, immutable audit search (FR-48 to FR-51, FR-56) | `admin`: view metadata, metric snapshots, config change history. `audit`: append-only audit events, insert-only role, immutable export |
+| Admin and Audit | Admin operations, grouped success measures, audit writes, immutable audit search (FR-48 to FR-51, FR-56) | `admin`: view metadata, materialized views, config change history. `audit`: append-only audit events, insert-only role, immutable export |
 | Configuration | Versioned values, pricing display, limits, feature flags, kill switches (FR-51, FR-55) | `config`: versioned values, feature flags, pricing display config |
 
 ## 7. AI generation design
 
-Confirmed: generation after initial assessment (FR-12), SRS generation rules (models, checks, retry, timeouts, prefetch, fallback, permanent bank, admin review, limits, spend controls, kill switch), and Accepted state names. Flow, DTO, validators, queue, and spend meter are Proposed. Fingerprint mechanism is open; blocking rejected repeats is Confirmed.
+Confirmed: generation after initial assessment (FR-12), SRS generation rules (models, checks, retry, timeouts, prefetch, fallback, permanent bank, admin review, limits, spend controls, kill switch), and Accepted state names. Flow, DTO, validators, queue, and spend meter are Proposed. Rejected questions are never shown again or used for backup.
 
 ### 7.1 End-to-end generation flow
 
 1. Child submits an answer. Node API scores it with the server-side answer key, records the attempt, and updates aggregates.
 2. API prefetches the next question while the child continues, after checking child daily quota and provider spend.
 3. API sends FastAPI the minimized pedagogical DTO. AI calls primary Claude Haiku 5.5 with an 8-second timeout. Retry and fallback follow section 7.3.
-4. Valid candidate is stored with question, options, answer key, model, checks, fingerprints. Rejected candidates are stored as rejection records and never shown.
+4. Valid candidate is stored with question, options, answer key, model, and checks. Rejected candidates are stored as rejection records and never shown.
 5. On next-question request, API returns an eligible prefetched question ready within 10 seconds from wait start. Otherwise section 7.5 serves approved bank then fixed backup. In-flight work may store a valid question later. Child sees no technical error.
 
 ### 7.2 Minimized generation contract (Proposed)
@@ -78,7 +78,7 @@ Allowed fields are pedagogical and request-scoped only. Never send to AI service
 
 ### 7.3 Validation pipeline (Proposed implementation)
 
-Check categories are Confirmed (FR-15): valid structure, one correct answer, distinct options, clean Arabic, no links or person names, requested skill and level. Automated checks replace human review before display. Safety and fingerprint checks and failure policy below are Proposed. Exact rules and thresholds need engineering and product approval. Fingerprint mechanism is open; blocking rejected repeats is required (FR-23).
+Check categories are Confirmed (FR-15): valid structure, one correct answer, distinct options, clean Arabic, no links or person names, requested skill and level. Automated checks replace human review before display. Safety checks and failure policy below are Proposed. Exact rules and thresholds need engineering and product approval. Rejected questions are never shown again or used for backup (FR-23).
 
 Every candidate passes all checks before storage or display. Failure returns a typed reason to the orchestrator and hides internal details from the child.
 
@@ -90,26 +90,25 @@ Every candidate passes all checks before storage or display. Failure returns a t
 | Clean Arabic | Valid Arabic characters and diacritics; no control characters, broken encoding, HTML, or script | Retry |
 | No links or names | No URLs, domains, phone numbers, emails, detected person names | Retry |
 | Skill and level | Metadata and classifier match requested skill, level, difficulty | Retry |
-| Duplicate fingerprint | Matches stored rejected record using team-selected mechanism (algorithm open; normalized hash not adopted) | Reject candidate |
 | Safety policy | No violence, adult content, personal data requests, unsafe instructions | Reject candidate; no retry |
 
 Retry policy (FR-16): primary attempt times out at 8 seconds; primary check failure retries primary once; retry failure calls fallback GPT-6 Luna with the same checks; provider error or timeout calls fallback directly; fallback failure ends generation and the fallback ladder serves approved bank or fixed backup.
 
-Valid candidate is stored permanently with options, answer key, model, timestamp, level, skill, exercise type, validation results, fingerprint. Rejected candidate is stored as a rejection record with fingerprint so it never appears again. Rejected content never reaches a child or backup path.
+Valid candidate is stored permanently with options, answer key, model, timestamp, level, skill, exercise type, and validation results. Rejected candidate is stored as a rejection record and never appears again. Rejected content never reaches a child or backup path.
 
 ### 7.4 Question bank state model (Accepted names)
 
-Confirmed: permanent storage of every generated question with options and answer key; admin filter, approve, edit, reject; rejected questions never return; fingerprints block repeats; correct rates near 0% or 100% over many attempts flag for review. States are Accepted. Fingerprint calculation is open.
+Confirmed: permanent storage of every generated question with options and answer key; admin filter, approve, edit, reject; rejected questions never return; correct rates near 0% or 100% over many attempts flag for review. States are Accepted.
 
 | State | Meaning | Just-in-time use | Backup use | Admin actions |
 |---|---|---|---|---|
 | `validated` | Passed checks, unreviewed | Yes, to the child it was generated for, within level and skill | No | Approve, edit, reject |
 | `approved` | Admin approved for backup | Yes | Yes | Edit, reject |
 | `edited` | Admin changed text or options; needs validation again | No, until revalidated and approved | No | Revalidate, approve, reject |
-| `rejected` | Rejected by validator or admin | Never | Never | None; fingerprint blocks repeat |
+| `rejected` | Rejected by validator or admin | Never | Never | None; never shown again or used for backup |
 | `flagged` | Near 0% or near 100% correct over many attempts; eligible until reviewed | Yes, unless rejected | Yes, if approved | Review, edit, reject, ignore flag |
 
-Admin bank views filter by level, skill, state, model, date. They show grouped statistics and content with no child names. Attempt logs link to a child only in the child-scoped table deleted or anonymized on account deletion. Permanent aggregates keep grouped counts only.
+Admin bank views filter by level, skill, state, model, date. They show grouped statistics and content with no child names. Child-specific attempt logs are separate from the 90-day operational log; on account deletion child identifiers are stripped or nullified while anonymized attempt metrics remain. Permanent aggregates keep grouped counts only.
 
 ### 7.5 Fallback ladder and wait budget (Proposed orchestration)
 
@@ -130,14 +129,16 @@ Limits and thresholds are Confirmed by SRS. Enforcement, circuit breaker, cache 
 | Model attempt timeout | 8 seconds per attempt | FastAPI provider adapter |
 | Child wait budget | At most 10 seconds before backup | Node API practice endpoint |
 | Monthly provider spend cap | 15 USD per provider per month | Spend meter; alerts 50% and 80%, hard stop 100% |
-| Admin kill switch | Stops generation immediately; children get approved bank then fixed backup | Config flag checked before every provider call; cache invalidation through Redis or Valkey |
+| Admin kill switch | Stops generation immediately; children get approved bank then fixed backup | Config flag checked before every provider call; PostgreSQL cache-table invalidation on change |
 | Provider failure protection | Per-provider circuit breaker with half-open probes | FastAPI provider router |
-| Rejected content protection | Fingerprint uniqueness blocks rejected content forever | Question bank validation and storage |
+| Rejected content protection | Rejected questions are never shown again or used for backup | Question bank state validation and storage |
+| Provider operational log retention | Auto-deleted after 90 days; no child IDs or personal data | Scheduled PostgreSQL deletion job |
+| Child attempt log deletion | Child identifiers stripped on account deletion; anonymized attempt metrics retained | Account deletion transaction |
 | Prompt injection and safety | No child free text in prompts; fixed system instructions; output schema validation; text-only rendering | AI service and client rendering |
 
 All cost and quota counters are server-side. Provider keys live only in server-side secret manager, separate per environment. Leaked key rotation is in `Runbooks.md`.
 
-Provider spend and generation operational logs follow this rule: PostgreSQL, no child identifiers or personal data, admin-only, operational fields only for cost, usage, debugging, provider reliability, retained without automatic deletion. No separate analytics or logging platform.
+Provider spend and generation operational logs follow this rule: PostgreSQL, no child identifiers or personal data, admin-only, operational fields only for cost, usage, debugging, provider reliability, never exported to another logging platform, auto-deleted by a scheduled PostgreSQL job after 90 days. General structured application logs and metrics follow a separate retention rule from these operational logs and contain no child personal data.
 
 ## 8. Speech design
 
@@ -204,10 +205,10 @@ Node.js modular monolith with module schema ownership is Accepted. Private objec
 ### 10.1 Logical data model
 
 - PARENT creates CHILD_PROFILE; has PARENT_PHONE; gives CONSENT and RATING; files REPORT; creates BLOCK; receives NOTIFICATION.
-- CHILD_PROFILE requires CONSENT; has QUESTIONNAIRE_RESPONSE, READING_SETTING, MASCOT_STATE, optional BACKGROUND_ANSWER, ASSESSMENT_ATTEMPT, SPEECH_RESULT, SYNC_EVENT, PROGRESS_SNAPSHOT, QUESTION_ATTEMPT_LOG, LINK; plays PRACTICE_SESSION containing ANSWER_EVENT.
-- GENERATED_QUESTION offers QUESTION_OPTION; checked by QUESTION_VALIDATION; answered as QUESTION_ATTEMPT_LOG.
+- CHILD_PROFILE requires CONSENT; has QUESTIONNAIRE_RESPONSE, READING_SETTING, MASCOT_STATE, optional BACKGROUND_ANSWER, ASSESSMENT_ATTEMPT, SPEECH_RESULT, SYNC_EVENT, PROGRESS_SNAPSHOT, CHILD_ATTEMPT_LOG, LINK; plays PRACTICE_SESSION containing ANSWER_EVENT.
+- GENERATED_QUESTION offers QUESTION_OPTION; checked by QUESTION_VALIDATION; answered as CHILD_ATTEMPT_LOG.
 - DOCTOR_PROFILE uploads DOCTOR_DOCUMENT; reviewed by DOCTOR_REVIEW; sends DOCTOR_INVITATION; linked by LINK; receives RATING and REPORT; creates BLOCK.
-- LINK enables CHAT_MESSAGE. ADMIN writes ADMIN_AUDIT_EVENT; updates CONFIG_VALUE. PROVIDER_SPEND_METER counts GENERATION_BATCH.
+- LINK enables CHAT_MESSAGE. ADMIN writes ADMIN_AUDIT_EVENT; updates CONFIG_VALUE; refreshes METRIC_MATERIALIZED_VIEW. PROVIDER_SPEND_METER counts GENERATION_BATCH; PROVIDER_OPERATIONAL_LOG is auto-deleted after 90 days.
 
 ### 10.2 Schema ownership
 
@@ -220,18 +221,19 @@ Schemas and contents are in the section 6 module table. Each schema has one owne
 | Parent account and profile | While account exists | Deleted | Expire within at most 30 days (Legal rule confirmed, 20) |
 | Child profiles, consent, questionnaire, background answers, practice events, progress, assessment attempts, speech results, notifications, summaries | While account and consent exist | Deleted or anonymized with account | Expire within 30 days |
 | Parent audio praise | Device only, never server | Removed by local wipe | Not applicable |
-| Generated questions, options, answer keys, validations, fingerprints | Permanent | Retained without child IDs | Retained |
-| Child-specific generated question attempt logs | While account exists | Deleted or anonymized with child | Expire within 30 days |
+| Generated questions, options, answer keys, validations | Permanent | Retained without child IDs | Retained |
+| Child-specific generated question attempt logs | While account exists | Anonymized: child identifiers stripped or nullified; question, answer, and result metrics retained | Expire within 30 days |
 | Grouped question statistics | Permanent | Retained as counts only | Retained |
 | Doctor credential documents and review records | Permanent, admin-only | Retained | Retained |
 | Admin audit log | Permanent, append-only | Retained | Retained |
 | Chat messages | While account and link exist | Deleted or anonymized with account (Legal rule confirmed; wording pending) | At most 30 days (Legal rule confirmed; wording pending) |
 | Reports and reported evidence | While account exists | Deleted or anonymized with account; only non-content moderation metadata (report ID, decision, reason code, timestamps) remains in the permanent audit log | At most 30 days |
-| Provider spend and generation operational logs | Retained in PostgreSQL, admin-only, no child IDs or personal data, no automatic deletion, no separate platform | Not child-scoped; unaffected | Encrypted database backups only, no separate log platform |
+| Provider spend and generation operational logs | Auto-deleted after 90 days in PostgreSQL, admin-only, no child IDs or personal data, no separate platform | Not child-scoped; unaffected | Encrypted database backups only, no separate log platform |
+| General structured application logs and metrics | Separate retention rule from operational logs, no child personal data | Not child-scoped; unaffected | Not exported to another logging platform |
 
-Deletion: online authenticated confirmation starts a server-confirmed transaction that cascades across owned schemas and writes a completion audit record with identifiers redacted or tombstoned. After server confirmation, client clears local practice storage and device-only praise audio. Online confirmation lets server revoke sessions and queue deletion reliably. FR-06 requires deleting child data with the account.
+Deletion: online authenticated confirmation starts a server-confirmed transaction that cascades across owned schemas and writes a completion audit record with identifiers redacted or tombstoned. Child-specific attempt logs are anonymized in that transaction by stripping or nullifying child identifiers; anonymized attempt metrics remain. After server confirmation, client clears local practice storage and device-only praise audio. Online confirmation lets server revoke sessions and queue deletion reliably. FR-06 requires deleting child-scoped data with the account.
 
-Backup expiry at most 30 days and chat and reported evidence deletion with account are MVP requirements. Legal text stays non-binding, non-final, unchanged, and not shown to families or stores as final until counsel approves. Reported evidence has no separate retention: it is deleted or anonymized with the account, only non-content moderation metadata remains in the audit log, and backups expire within 30 days. Permanent retention of doctor documents, audit log, and grouped bank questions is Confirmed by FR-06 and architecture section 5.
+Backup expiry at most 30 days, chat and reported evidence deletion with account, and child attempt log anonymization are MVP requirements; attempt log anonymization is pending final legal sign-off. Legal text stays non-binding, non-final, unchanged, and not shown to families or stores as final until counsel approves. Reported evidence has no separate retention: it is deleted or anonymized with the account, only non-content moderation metadata remains in the audit log, and backups expire within 30 days. Provider spend records and generation operational logs are auto-deleted after 90 days. Permanent retention of doctor documents, audit log, and grouped bank questions is Confirmed by FR-06 and architecture section 5.
 
 ### 10.4 Analytics and success measures
 
@@ -246,7 +248,7 @@ Admin success measures come from platform records and fixed assessment tasks, gr
 | Questionnaire result | Questionnaire total | Plain total, no diagnosis wording |
 | AI generation health | Validation, timeout, fallback, spend records | Operational metrics with no child names |
 
-Child-level access, read-only views, audit, and the fewer-than-10 threshold are defined in architecture section 11.3. Grouped success measures without child names stay separate (FR-56).
+Grouped admin success measures are served from PostgreSQL materialized views refreshed on schedule by the worker or on demand, so reporting does not load the practice path. Child-level access, read-only views, audit, and the fewer-than-10 threshold are defined in architecture section 11.3. Grouped success measures without child names stay separate (FR-56).
 
 ## 11. Security and identity design
 
@@ -256,15 +258,15 @@ Trust boundaries are in `System Architecture.md` section 11.1. This section cove
 
 See `System Architecture.md` section 11.1 for diagram and rules.
 
-### 11.2 Identity, session, and PIN controls (Accepted unless Open)
+### 11.2 Identity, session, and PIN controls (Accepted)
 
 | Control | Design or rule |
 |---|---|
 | Google sign-in | Google only Confirmed. Accepted: OIDC auth code with PKCE, backend code exchange, verify issuer, audience, signature, nonce, expiry |
 | Session | 30-day session Confirmed. Accepted: opaque high-entropy token in HttpOnly, Secure, SameSite cookie; server-side session in PostgreSQL; immediate revoke on logout, deletion, role change |
 | Admin allowlist | Allowlist of Google accounts Confirmed. No self-service admin promotion Proposed |
-| Parent PIN | Protects parent areas, lockout after 5 wrong tries Confirmed. Accepted: slow salted Argon2id hash only, server-side verify, durable lockout counters in PostgreSQL, never store PIN in local storage, logs, analytics. Lockout duration and recovery Open / TBD |
-| Parent elevation | Accepted: short-lived flag bound to session and parent after correct PIN; parent endpoints need session plus active elevation; child context cannot enter parent areas. Duration configurable, Open / TBD |
+| Parent PIN | Protects parent areas, with temporary lockout after 5 consecutive wrong tries. Accepted: slow salted Argon2id hash only, server-side verify, durable lockout counters in PostgreSQL, never store PIN in local storage, logs, analytics. Accepted: 15-minute lockout after 5 consecutive failed attempts with progressive backoff on repeated lockouts. Recovery: reset PIN only after full parent account re-authentication through fresh Google sign-in |
+| Parent elevation | Accepted: short-lived flag bound to session and parent after correct PIN, expiring after 15 minutes of inactivity before re-prompting; parent endpoints need session plus active elevation; child context cannot enter parent areas |
 | Step-up for destructive actions | Accepted: fresh Google re-auth or fresh elevation plus explicit confirmation for account deletion and admin config changes |
 | Doctor admission | Admin reviews documents before admission Confirmed; parents see only admitted doctors. Proposed statuses `pending`, `admitted`, `rejected`, `suspended`; only `admitted` appear in search and hold active links |
 | Relationship authorization | Proposed: every child data request checks parent ownership, active consent, or doctor active link. Revoke ends access immediately (Confirmed) |
@@ -288,11 +290,11 @@ Encryption at rest and PIN protection are Confirmed. Secret manager is Accepted.
 | Layer | Proposed control |
 |---|---|
 | In transit | TLS 1.2+ external; TLS or private service auth between tiers; HSTS; secure cookies; no child data in query strings |
-| At rest | AES-256 for database, object storage, backups; KMS envelope; Redis or Valkey cache holds short-lived data only |
+| At rest | AES-256 for database, object storage, backups; KMS envelope; PostgreSQL short-lived cache table holds cache data only |
 | Secrets | Server secret manager, never source control or browser bundles; separate dev, staging, production keys; rotation; leak procedure in `Runbooks.md` |
 | Field sensitivity | Phone references and credential metadata in restricted or encrypted columns; doctor documents in private bucket with short-lived signed URLs |
-| Backups | Encrypted, access-restricted, tested restore, retention at most 30 days (20; wording pending counsel) |
-| Logging and tracing | Structured logs, allowlisted fields; redact names, emails, phones, answers, prompts, audio, tokens, sessions; no body logging on auth, speech, sync, chat, AI routes |
+| Backups | Encrypted, access-restricted, tested restore, retention at most 30 days (Legal rule confirmed; wording pending counsel) |
+| Logging and tracing | Structured logs, allowlisted fields; redact names, emails, phones, answers, prompts, audio, tokens, sessions; no body logging on auth, speech, sync, chat, AI routes; general logs and metrics have a separate retention rule; provider operational logs auto-deleted after 90 days |
 | Browser security | CSP with no inline script, frame ancestors none, HSTS, referrer policy, microphone permission only on speech pages, text output, no third-party analytics in child UI |
 
 ### 11.5 AI and content safety
@@ -326,12 +328,12 @@ Audit records are insert-only; app roles have no update or delete grant on audit
 
 | Threat | Mitigation |
 |---|---|
-| Stolen parent session, shared device, or child in parent/admin areas | HttpOnly secure cookie, 30-day expiry, PIN elevation, 5-try lockout, device wipe, session revoke, restricted child context, server-side role checks |
+| Stolen parent session, shared device, or child in parent/admin areas | HttpOnly secure cookie, 30-day expiry, 15-minute PIN elevation, 15-minute lockout after 5 failed tries with progressive backoff, PIN reset only via full re-authentication, device wipe, session revoke, restricted child context, server-side role checks |
 | Doctor reaches unlinked or revoked child, or credential leak | Active-link and admission check per request, immediate revoke, read-only, no audio or background answers; private bucket, short-lived admin signed URLs, access audit |
-| Prompt injection or unsafe output | Fixed instructions, minimized DTO, strict JSON schema, Arabic and safety checks, text-only rendering, rejection fingerprint |
-| Personal data leak via AI or logs | Allowlist DTO, AI service without child database access, log and trace redaction, CI tests failing on prohibited fields |
+| Prompt injection or unsafe output | Fixed instructions, minimized DTO, strict JSON schema, Arabic and safety checks, text-only rendering, rejected questions never shown or used for backup |
+| Personal data leak via AI or logs | Allowlist DTO, AI service without child database access, log and trace redaction, operational logs auto-deleted after 90 days, CI tests failing on prohibited fields |
 | Child audio retained by accident | Memory-only service, no storage credentials, body logging off, CI and operational storage and log scans |
-| Account deletion leaves data | Transactional cascade, anonymized permanent aggregates only, deletion audit, backup expiry at most 30 days, local wipe after confirmation |
+| Account deletion leaves data | Transactional cascade, child attempt log anonymization stripping child identifiers while anonymized attempt metrics remain, anonymized permanent aggregates only, deletion audit, backup expiry at most 30 days, local wipe after confirmation |
 | Invitation enumeration or spam | Exact normalized phone match, 10 per day per doctor, 14-day expiry, neutral response for account and non-account cases, rate limits, reporting. Phones unverified, so wrong or spoofed number can reach wrong account; Product and Security accept residual risk |
 | Chat abuse | Active link, text only, 2000-character limit, report, block, admin sees reported items only, rate limits |
 | Token or secret leak | Server secret manager, environment separation, rotation, least-privilege scopes, secret scanning |
@@ -354,7 +356,7 @@ Resilience principles and confirmed backup requirements are in architecture sect
 | API offline or network loss | Practice continues locally, answers queue in outbox | Parent features unavailable with retry message | Batch sync with idempotency when online |
 | PostgreSQL primary failure | Local session continues until sync attempt | Temporary retryable errors on new requests | Restore automated encrypted backup via documented procedure, reconnect, retry sync; HA failover deferred |
 | Push provider down | No child impact | Parent still sees in-platform copy | Deliver later or rely on record |
-| Worker backlog | No child impact | Reminder or summary may be delayed | Priority queue, worker retries, durable jobs |
+| Worker backlog | No child impact | Reminder, summary, or materialized view refresh may be delayed | Priority queue, worker retries, durable jobs; admin reports remain available from the last refresh |
 | Doctor document storage unavailable | No child impact | Doctor review paused | Admission blocked until storage healthy |
 | Audit store unavailable | No child impact | Privileged admin action fails closed | Restore audit pipeline before privileged operations resume |
 | Deletion while offline | Deletion not started | UI explains confirmation needs connectivity | Retry when online |
@@ -385,10 +387,10 @@ See `System Architecture.md` section 13.1.
 Baseline is 50 concurrent users. Design allows growth without re-architecture, but no growth multiple is promised or tested as an acceptance criterion.
 
 - API is stateless on the single server behind Nginx; capacity grows by vertical sizing.
-- PostgreSQL uses connection pooling and indexes on child, session, sync cursor, question bank filters, audit time. Read replicas deferred.
-- PostgreSQL tables and row locks provide job queue and rate-limit counters. Redis or Valkey provides the short-lived application cache; PostgreSQL is not used as a cache.
+- PostgreSQL uses connection pooling and indexes on child, session, sync cursor, question bank filters, audit time. HA standby and PITR are deferred.
+- PostgreSQL tables and row locks provide job queue and rate-limit counters, and a short-lived cache table with expiry in PostgreSQL provides the application cache. Valkey is deferred.
 - Generation is async and prefetched, outside normal API latency budget.
-- Static assets and app shell use cache headers and immutable hashed names, served by Nginx. Large append-only tables can use time partitioning. Admin metrics can use grouped snapshots so reporting does not load practice path.
+- Static assets and app shell use cache headers and immutable hashed names, served by Nginx. Large append-only tables can use time partitioning. Grouped admin metrics are served from PostgreSQL materialized views refreshed on schedule by the worker or on demand so reporting does not load the practice path.
 
 ### 13.3 Load and performance validation (Proposed process)
 
@@ -410,6 +412,7 @@ Observability principles and operational log requirements are in architecture se
 - Personal data redaction runs before log and trace export. Prohibited fields: child names, parent emails, phones, chat content, answers, audio, prompts, tokens, provider keys.
 - Client errors are collected without child identifiers; session and child references removed.
 - Audit events are separate from telemetry, stored in append-only audit store.
+- The 90-day scheduled deletion applies only to admin-only provider spend records and generation operational logs (Decision 21); they are auto-deleted after 90 days. General structured application logs and metrics follow a separate retention rule, and child-specific attempt logs follow account deletion anonymization.
 
 ### 14.2 Dashboards and alerts (Proposed)
 
@@ -424,6 +427,7 @@ Observability principles and operational log requirements are in architecture se
 | Database | Connections, slow queries, storage | Capacity and restore readiness alerts |
 | Security | Auth failures, PIN lockouts, admin access, report rate, blocked actions | Anomaly detection and security review |
 | Audit | Write success rate, export integrity | Any audit write failure pages on-call and blocks privileged actions |
+| Operational log retention | Provider operational log age and scheduled deletion job result | Deletion job failure alerts Engineering |
 
 ## 15. Deployment and delivery design
 
@@ -436,12 +440,12 @@ See `System Architecture.md` section 15.1.
 ### 15.2 Accepted OCI hosting in Riyadh with single server and Nginx
 
 - Hosting is OCI in Riyadh. Legal wording still needs final legal review.
-- Ingress: Nginx on the single server for TLS termination and reverse proxy.
+- Ingress: Nginx on the single server for TLS termination and reverse proxy to the local Node API, worker, and FastAPI service.
 - API, worker, and FastAPI run as containers on the single server, with no public ports. Nginx is the only public entry point and also serves static assets.
-- PostgreSQL private. HA standby, read replicas, PITR deferred. Separate automated encrypted backups required; RPO and RTO TBD.
-- Redis or Valkey runs on the single server as short-lived cache. Job queue and rate limits stay in PostgreSQL. Private object storage bucket for doctor documents, public access blocked.
+- PostgreSQL private. HA standby and PITR deferred. Separate automated encrypted backups required; RPO and RTO TBD.
+- PostgreSQL hosts the short-lived cache table alongside the job queue and rate limits. Valkey is deferred. Private object storage bucket for doctor documents, public access blocked.
 - Secret manager stores provider keys, database credentials, signing keys, service tokens. Network rules allow only required service ports and provider endpoints through a controlled egress path.
-- Centralized logging and monitoring with retention per security policy and no child personal data (Proposed). Provider spend and generation logs: PostgreSQL, admin-only, no automatic deletion.
+- Centralized logging and monitoring with a separate retention rule and no child personal data (Proposed). Provider spend and generation logs: PostgreSQL, admin-only, auto-deleted after 90 days.
 
 ### 15.3 Delivery pipeline and release controls (Proposed)
 
@@ -456,7 +460,7 @@ Flow: PR -> CI (lint, typecheck, unit tests, basic SAST, dependency scan, secret
 
 ## 16. Configuration catalog
 
-Values are Confirmed by SRS unless marked Proposed or Accepted. Key names and admin config UI are Accepted4. Values are not hardcoded in client or backend source, as required by FR-55 for pricing and SRS limits.
+Values are Confirmed by SRS unless marked Proposed or Accepted. Key names and admin config UI are Accepted. Values are not hardcoded in client or backend source, as required by FR-55 for pricing and SRS limits.
 
 | Key | MVP value or default | Source |
 |---|---|---|
@@ -467,6 +471,10 @@ Values are Confirmed by SRS unless marked Proposed or Accepted. Key names and ad
 | `family.maxChildrenPerParent` | 5 | FR-04 |
 | `auth.sessionDays` | 30 | FR-02 |
 | `auth.pinMaxAttempts` | 5 | FR-03 |
+| `auth.pinElevationMinutes` | 15 minutes of inactivity | FR-03 |
+| `auth.pinLockoutMinutes` | 15 | FR-03 |
+| `auth.pinLockoutBackoff` | Progressive backoff on repeated lockouts | FR-03 |
+| `auth.pinRecovery` | Full parent account re-authentication through fresh Google sign-in | FR-03 |
 | `assessment.questionnaireQuestions` | 6 | FR-07 |
 | `assessment.backgroundQuestionRange` | B3 to B8, optional | FR-09 |
 | `learning.levels` | 0 to 6 | FR-26 |
@@ -480,6 +488,7 @@ Values are Confirmed by SRS unless marked Proposed or Accepted. Key names and ad
 | `ai.spendAlertPercentages` | 50 and 80; stop at 100 | SRS 6 |
 | `ai.primaryModel` | Claude Haiku 5.5 | FR-14 |
 | `ai.fallbackModel` | GPT-6 Luna | FR-14 |
+| `content.operationalLogRetentionDays` | 90 | FR-21, architecture section 14 |
 | `ai.generationEnabled` | true unless admin stop or spend stop | FR-51 |
 | `doctor.invitationsPerDay` | 10 | FR-43 |
 | `doctor.invitationExpiryDays` | 14 | FR-43 |
@@ -492,8 +501,13 @@ Values are Confirmed by SRS unless marked Proposed or Accepted. Key names and ad
 
 Tracked in `System Architecture.md` section 19:
 
-- Fingerprint mechanism: blocked repeats Confirmed; normalized content hash not adopted.
-- Speech: engine, audio caps, accuracy threshold after human testing.
-- PIN: elevation duration, lockout duration, recovery flow.
+- Speech: engine, audio caps, and accuracy thresholds after human testing.
 - API contract and eventual OpenAPI spec.
-- Deferred triggers: HA standby, read replicas, PITR after operational evidence; full OpenTelemetry; advanced supply-chain release controls.
+- Final legal wording approval with counsel and review of Proposed ADRs 005, 006, 007, 008.
+
+Deferred, not open:
+
+- HA standby and PITR.
+- Valkey short-lived cache.
+- Full OpenTelemetry.
+- SBOM, image signing, and automated rollback.

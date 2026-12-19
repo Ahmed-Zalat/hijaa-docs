@@ -1,6 +1,6 @@
 # Hijaa, Software Requirements Specification
 
-Version 3.11, December 16, 2026
+Version 3.12, December 19, 2026
 
 ## 1. Introduction
 
@@ -49,10 +49,10 @@ Parents have a Google account and a device with a browser. Speech exercises need
 
 - **FR-01.** The system shall let parents, doctors, and admins sign in with Google only.
 - **FR-02.** The system shall keep a signed in session for 30 days, then ask for sign in again.
-- **FR-03.** The system shall protect parent areas with a PIN and lock PIN entry after 5 wrong tries.
+- **FR-03.** The system shall protect parent areas with a PIN. PIN elevation shall expire after 15 minutes of inactivity. After 5 consecutive wrong attempts, the system shall temporarily lock PIN entry for 15 minutes with progressive backoff on repeated lockouts. A parent shall reset the PIN only after full parent account re-authentication.
 - **FR-04.** The system shall let a parent create up to 5 child profiles, each with separate consent and data.
 - **FR-05.** The system shall store no child data before the parent accepts consent.
-- **FR-06.** The system shall let a parent delete the account and the child data with it. Doctor documents, the admin audit log, and bank questions with grouped numbers only are not deleted.
+- **FR-06.** The system shall let a parent delete the account and the child data with it. On deletion, child-specific generated question attempt logs shall be anonymized by removing child identifiers while anonymized attempt metrics are retained. Doctor documents, the admin audit log, and permanent bank questions with grouped numbers only are not deleted.
 
 ### 3.2 Assessment
 
@@ -73,9 +73,9 @@ Parents have a Google account and a device with a browser. Speech exercises need
 - **FR-18.** If no question is ready after 10 seconds of waiting, the system shall show an approved bank question first, then a fixed backup question if none is approved for that level and skill.
 - **FR-19.** The system shall score a generated question by comparing the child answer with the answer key returned with the question.
 - **FR-20.** The system shall store every generated question with its options and correct answer in a permanent question bank.
-- **FR-21.** The system shall log the model, time, level, skill, check result, child answer, and result for each generated question.
+- **FR-21.** The system shall write provider operational fields (model, time, level, skill, check result) to an admin-only operational log with no child identifiers or personal data, auto-deleted after 90 days. The system shall store each child answer and result for a generated question in a separate child-specific attempt log.
 - **FR-22.** The system shall let an admin filter bank questions by level, skill, state, model, and date, and approve, edit, or reject each question.
-- **FR-23.** A rejected question shall never be shown again. Its fingerprint shall block the same question if generated again.
+- **FR-23.** A rejected question shall never be shown again or used as a backup question.
 - **FR-24.** The system shall flag bank questions with near 0% or near 100% correct rates over many attempts for admin review.
 - **FR-25.** The system shall serve backup questions from approved bank questions first, then fixed backup questions, with no repeat in the same session.
 
@@ -134,12 +134,13 @@ Parents have a Google account and a device with a browser. Speech exercises need
 
 ## 5. Data requirements
 
-- Child progress, attempts, and answers stay while the account exists, so progress can be followed over time. They are deleted when the account is deleted.
+- Child progress, attempts, and answers stay while the account exists, so progress can be followed over time. They are deleted when the account is deleted, except child-specific generated question attempt logs are anonymized by removing child identifiers and retained as anonymized attempt metrics.
 - Generated questions stay in the bank permanently. The admin bank view shows grouped numbers only, with no child names.
 - Doctor documents are never deleted. Admin access only.
 - The admin audit log is never deleted. Every admin opening of child progress and every bank decision is logged with who did it and when.
 - Parent audio praise stays on the device and is never uploaded.
 - Only admins access the production database.
+- Provider spend records and generation operational logs are the only records auto-deleted after 90 days. They are admin-only PostgreSQL records with no child identifiers or personal data and are never exported to another logging platform. General structured application logs and metrics follow a separate retention rule with no child personal data.
 
 ## 6. Non functional requirements
 
@@ -147,7 +148,7 @@ Parents have a Google account and a device with a browser. Speech exercises need
 - **Generation timeout:** one model attempt times out after 8 seconds. The child waits at most 10 seconds before a backup question shows.
 - **Generation limit:** at most 60 generated questions per child per day. After that, bank questions only.
 - **Spend cap:** generation spend is capped at 15 dollars per month per provider, with alerts at 50% and 80%. At 100%, generation stops and bank questions serve.
-- **Security:** data is encrypted in storage. Parent areas need the PIN. Doctor documents and the audit log are admin only.
+- **Security:** data is encrypted in storage. Parent areas need the PIN; elevation expires after 15 minutes of inactivity. PIN entry locks for 15 minutes after 5 consecutive wrong attempts with progressive backoff, and a PIN reset needs full account re-authentication. Doctor documents and the audit log are admin only.
 - **Privacy:** generation requests carry no child personal data. Notifications carry no child data beyond a plain notice.
 - **Availability of practice:** if both models fail, approved bank and fixed backup questions keep practice running with no technical error shown to the child.
 
@@ -155,9 +156,9 @@ Parents have a Google account and a device with a browser. Speech exercises need
 
 | Requirement group | How it is verified |
 |---|---|
-| Accounts FR-01 to FR-06 | Test sign in, session length, PIN lockout, profile limits, consent, and deletion with test accounts. |
+| Accounts FR-01 to FR-06 | Test sign in, session length, PIN elevation, lockout, lockout backoff, PIN recovery, profile limits, consent, and deletion with test accounts. Verify attempt logs are anonymized while anonymized attempt metrics and retained records remain. |
 | Assessment FR-07 to FR-11 | Walk the full flow as a parent and child. Check blocking, result wording, optional questions, and resume. |
-| Generation and bank FR-12 to FR-25 | Run sample generation across levels and skills. Check structure, checks, retry, fallback, timeout, backup, logging, bank states, and blocked repeats. |
+| Generation and bank FR-12 to FR-25 | Run sample generation across levels and skills. Check structure, checks, retry, fallback, timeout, backup, separated operational and child-specific attempt logs, 90-day operational log deletion, bank states, and that rejected questions are never shown. |
 | Curriculum FR-26 to FR-34 | Play each level. Check help steps, stars, reading tools, active minutes, the 30 minute notice, progress, summary, and reminder. |
 | Speech FR-35 to FR-38 | Human test with known samples, including child voices. The team records the measured rate and decides the success rate. Check that no audio is stored. |
 | Doctor and chat FR-39 to FR-47 | Test review before admission, search, linking, revoke, invitation limits and expiry, pending invitations, chat limits, ratings, report, and block. |

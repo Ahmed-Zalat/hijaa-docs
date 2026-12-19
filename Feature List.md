@@ -1,13 +1,13 @@
 # Hijaa, Feature List
 
-Version 3.11, December 16, 2026
+Version 3.12, December 19, 2026
 
 Web platform for Arabic reading practice for children aged 7 to 12 who struggle with reading, with parent follow up and doctor support.
 
 | Feature | What it does | Priority |
 |---|---|---|
 | Google sign in | Parents, doctors and admins sign in with Google only, with a 30 day session. | Must have |
-| Parent PIN | A PIN locks parent areas, with lockout after 5 wrong tries. | Must have |
+| Parent PIN | A PIN locks parent areas. Elevation expires after 15 minutes of inactivity. Entry locks for 15 minutes after 5 consecutive wrong attempts with progressive backoff, and a PIN reset needs full account re-authentication. | Must have |
 | Child profiles and consent | A parent adds up to 5 children, each with separate consent and data. | Must have |
 | Questionnaire | A parent answers 6 questions and sees a plain result with no diagnosis. | Must have |
 | Background questions | Optional parent questions that never block exercises and are not shared with the doctor. | Must have |
@@ -36,7 +36,7 @@ Web platform for Arabic reading practice for children aged 7 to 12 who struggle 
 | Admin review | Admins review doctors, reports and child progress, and see grouped success measures with no child names. | Must have |
 | Question bank review | Admins approve, edit or reject generated questions for backup use. | Must have |
 | Generation controls | Admins can stop generation and cap its monthly spend. | Must have |
-| Data deletion | Deleting the account deletes the child data. Doctor documents, the audit log and bank questions are never deleted. | Must have |
+| Data deletion | Deleting the account deletes child data and anonymizes child-specific generated question attempt logs, retaining anonymized attempt metrics. Doctor documents, the audit log, permanent bank questions and grouped counts are never deleted. | Must have |
 
 ## Out of the MVP
 

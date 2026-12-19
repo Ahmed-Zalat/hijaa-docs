@@ -1,6 +1,6 @@
 # Hijaa, Product Requirements Document
 
-Version 3.11, December 16, 2026
+Version 3.12, December 19, 2026
 
 ## 1. Summary
 
@@ -95,7 +95,7 @@ AyaKids prices were not verified from a public price page, so they are not state
 
 - The MVP is web only. A mobile app comes in a later version.
 - Sign in is Google only in the MVP.
-- Child progress and answers stay while the account exists, so progress can be followed over time. They are deleted when the account is deleted.
+- Child progress and answers stay while the account exists, so progress can be followed over time. On account deletion child-scoped data is deleted, while child-specific generated question attempt logs are anonymized by removing child identifiers and anonymized attempt metrics are retained. Doctor documents, the admin audit log, and permanent bank questions with grouped numbers only are retained.
 - Doctor documents and the admin audit log are never deleted. Admin access only.
 - Generated questions are kept in a permanent question bank. Admins approve, edit, or reject them for backup use.
 - Legal texts are non binding, non final drafts in a separate file, legal_drafts.md, until legal review.
