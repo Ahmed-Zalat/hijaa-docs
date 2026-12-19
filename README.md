@@ -24,7 +24,7 @@ This repo holds the documentation and product specs for Hijaa. It has no applica
 | [PRD.md](PRD.md) | Product requirements: problem, goals and success measures, users, MVP scope and out-of-scope items, competitors, constraints |
 | [Feature List.md](Feature%20List.md) | MVP features with priorities, plus features excluded from MVP |
 | [SRS.md](SRS.md) | Numbered, testable functional requirements for accounts, assessment, AI generation and question bank, speech, progress, doctor features, admin |
-| [System Architecture.md](System%20Architecture.md) | High-level structure (v0.11.1): components, boundaries, external systems, major flows, constraints, ADRs, traceability, decision record |
+| [System Architecture.md](System%20Architecture.md) | High-level structure (v0.11.2): components, boundaries, external systems, major flows, constraints, ADRs, traceability, decision record |
 | [System Design.md](System%20Design.md) | Implementation design for each component: modules, AI generation, speech, local-first sync, data schema, security, reliability, performance, observability, deployment, configuration |
 | [Runbooks.md](Runbooks.md) | Operational runbooks: database restore, key rotation, generation stop, doctor revocation, account deletion, account compromise, audio privacy checks, grouped metric rebuilds |
 | [Legal Drafts.md](Legal%20Drafts.md) | First-draft Arabic legal texts (consent, privacy notice, terms of use). **Non-binding drafts pending legal review: not legal advice and not to be shown to users as final.** |
@@ -32,5 +32,5 @@ This repo holds the documentation and product specs for Hijaa. It has no applica
 ## Documentation conventions
 
 - Requirements in `SRS.md` are numbered (`FR-01`, ...) and testable. Reference them in issues and pull requests when behavior changes.
-- `PRD.md`, `Feature List.md`, `SRS.md`, and `System Architecture.md` align to product v3.11. Architecture is v0.11.1, draft for team review with recorded decisions. Update them together when scope changes.
+- `PRD.md`, `Feature List.md`, `SRS.md`, and `System Architecture.md` align to product v3.11. Architecture is v0.11.2, draft for team review with recorded decisions. Update them together when scope changes.
 - Legal drafts stay separate and clearly marked. Source file names are those used in the SRS (`PRD.md`, `Feature List.md`, `SRS.md`, `Legal Drafts.md`).

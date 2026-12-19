@@ -1,7 +1,7 @@
 # Hijaa, System Design
 
-Version 0.2.1, Draft for engineering review
-Aligned with System Architecture v0.11.1
+Version 0.2.2, Draft for engineering review
+Aligned with System Architecture v0.11.2
 Date: December 19, 2026
 Status: Draft. Implementation design for team review.
 
@@ -496,4 +496,5 @@ Tracked in `System Architecture.md` section 19:
 - Speech: engine, audio caps, accuracy threshold after human testing.
 - PIN: elevation duration, lockout duration, recovery flow.
 - API contract and eventual OpenAPI spec.
+- Delivery tasks T-01 to T-04 are tracked in `System Architecture.md` section 21.
 - Deferred triggers: HA standby, read replicas, PITR after operational evidence; full OpenTelemetry; advanced supply-chain release controls.

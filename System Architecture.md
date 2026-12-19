@@ -1,6 +1,6 @@
 # Hijaa, System Architecture
 
-Version 0.11.1, Draft for team review
+Version 0.11.2, Draft for team review
 Aligned with product documentation v3.11
 Date: December 19, 2026
 Status: Draft. Confirmed requirements, team decisions, and proposed items are separated. See section 19.
@@ -436,7 +436,7 @@ Open and derived items:
 
 Review summary: 11 assumptions accepted (1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14), 2 accepted with modification (9, 13), 1 ignored (11). Follow-ups 15 to 22 and simplifications 23 to 27 are recorded above.
 
-Before Version 1.0: resolve remaining open items, approve final legal wording with counsel, and review Proposed ADRs 005, 006, 007, 008. Version 1.0 is the approved baseline.
+Before Version 1.0: close delivery tasks T-01 to T-04, resolve remaining open items, approve final legal wording with counsel, and review Proposed ADRs 005, 006, 007, 008. Version 1.0 is the approved baseline.
 
 ## 20. Risks and open decisions
 
@@ -445,13 +445,20 @@ Before Version 1.0: resolve remaining open items, approve final legal wording wi
 | Legal drafts non-final | Notice and store text may change | Keep configurable; counsel before launch; Product and Legal |
 | Speech target before human tests | Mislabel children | Threshold in config; test known child samples; Product and QA |
 | Phones not verified | Wrong or spoofed number may expose invitation or reach wrong account | Decision 19 controls: exact match, neutral reply, 10 per day, 14-day expiry, rate limits, reporting, monitoring; Security and Product accept risk |
-| Push support varies, especially installed iOS | Parents miss notices | Always save in-platform copy; test supported browsers; Notifications |
-| Offline deletion | Child data stays on server | Require online confirmation; wipe local after; UX and Engineering |
-| Admin DB access and child-level views | Insider risk, broader exposure | Authorized admins only, secure credentials, restricted and audited, no user or developer DB access, no break-glass or JIT; explicit permission, read-only child views, audit every access, no chat, contact, edit, or export, no cohort hiding; Security and Product |
-| Arabic RTL and low-end devices | Usability gaps | RTL and accessibility checks, low-end device tests; QA and Design |
 | No availability SLA, single-server ingress, and deferred DB resilience | Partners expect commitment; restart interrupts access, slower recovery | State MVP status; keep continuity and fallback; stay within 50 users; monitor; use restore procedure; revisit decision 25 with evidence; Product and Engineering |
 
-## 21. Future evolution
+## 21. Delivery tasks
+
+These accepted risks are delivery tasks, not open decisions. Each task closes with evidence before Version 1.0.
+
+| ID | Task | Acceptance evidence | Owner | Where specified |
+|---|---|---|---|---|
+| T-01 | Treat push as best effort and keep the in-platform notice authoritative; test supported browsers and installed iOS | Supported browser and installed iOS test matrix passes; denied, unsupported, or failed push still leaves an in-platform notice and unread state; push payload has no child data | Notifications with QA | Design 6, 10.3, 12.1 |
+| T-02 | Require online authenticated confirmation for deletion; wipe local data only after server confirmation; retry an interrupted wipe | Offline deletion is blocked; interrupted wipe resumes; a restore before backup expiry reapplies deletion; completion audit event exists; no child data remains on device | UX and Engineering | Design 9.1, 10.3, 11.2 |
+| T-03 | Restrict admin database access and child-level views to authorized admins with secure credentials, explicit permission, read-only views, and audit on every access; no user or developer database access, break-glass, JIT, chat, contact, edit, export, or cohort hiding | Access review passes; negative tests deny developer database access, break-glass, JIT, edit, export, chat, contact, and cohort hiding; every child view writes an audit event; admin actions fail closed when audit write fails | Security and Product | Design 11.3, 11.6, 11.7 |
+| T-04 | Verify Arabic RTL, accessibility, and low-end device behavior on supported browsers and slow networks | RTL and accessibility checklist passes; low-end device and slow network tests pass; open defects are closed or accepted by Product and QA | QA and Design | Design 13.3, 15.3 |
+
+## 22. Future evolution
 
 - **Flutter app:** reuse versioned REST API, offline event contract, Google identity. Device-only praise and sync model apply.
 - **Payments:** add billing module and provider behind disabled flag. Pricing config is already separate.
@@ -459,7 +466,7 @@ Before Version 1.0: resolve remaining open items, approve final legal wording wi
 - **Video calls:** need separate real-time media architecture, consent, retention, security review. Excluded from MVP.
 - **More AI providers:** add adapters behind router, validation, spend meter, kill switch without changing client or practice contracts.
 
-## 22. Glossary
+## 23. Glossary
 
 | Term | Definition |
 |---|---|
