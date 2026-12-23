@@ -28,6 +28,7 @@ This repo holds the documentation and product specs for Hijaa. It has no applica
 | [System Design.md](System%20Design.md) | Implementation design for each component: modules, AI generation, speech, local-first sync, data ownership, security, reliability, performance, observability, deployment, configuration |
 | [Runbooks.md](Runbooks.md) | Operational runbooks: key rotation, generation stop, Specialist access revocation, parent account or Specialist account deletion, single-child deletion, account compromise, audio privacy checks, grouped metric and materialized view rebuilds, parent data copy, consent withdrawal. No operational backup or restore system in the MVP |
 | [Legal Drafts.md](Legal%20Drafts.md) | First-draft Arabic legal texts (consent, privacy notice, terms of use). **Non-binding drafts pending legal review: not legal advice and not to be shown to users as final.** |
+| [TESTING.md](TESTING.md) | Testing strategy: unit, integration, API, frontend, AI, speech, offline/sync, authentication/authorization, security, database, notification, end-to-end, performance, accessibility, regression, environments, test data, CI/CD, release, bug reporting, and coverage, with open decisions recorded in the final section |
 
 ## Documentation conventions
 
